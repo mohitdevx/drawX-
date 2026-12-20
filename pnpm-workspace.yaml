@@ -4,3 +4,10 @@ packages:
   - "mcp-server"
   - "sync-server"
   - "web-ui"
+
+onlyBuiltDependencies:
+  - esbuild
+strictDepBuilds: false
+allowBuilds:
+  better-sqlite3: set this to true or false
+  esbuild: set this to true or false

@@ -1,0 +1,64 @@
+services:
+  websocket:
+    build:
+      context: .
+      dockerfile: websocket/Dockerfile
+    env_file:
+      - .env
+    ports:
+      - "${WS_PORT:-3002}:3002"
+    environment:
+      - WS_PORT=${WS_PORT:-3002}
+    restart: unless-stopped
+
+  sync-server:
+    build:
+      context: .
+      dockerfile: sync-server/Dockerfile
+    env_file:
+      - .env
+    ports:
+      - "${SYNC_PORT:-3001}:3001"
+    environment:
+      - SYNC_PORT=${SYNC_PORT:-3001}
+      - SYNC_HOST=${SYNC_HOST:-0.0.0.0}
+      - DATABASE_PATH=${DATABASE_PATH:-./data/drawx.db}
+      - WS_HUB_URL=${WS_HUB_URL:-http://websocket:3002}
+    volumes:
+      - drawx_data:/app/data
+    depends_on:
+      - websocket
+    restart: unless-stopped
+
+  web-ui:
+    build:
+      context: .
+      dockerfile: web-ui/Dockerfile
+    env_file:
+      - .env
+    ports:
+      - "${WEB_UI_PORT:-5173}:80"
+    depends_on:
+      - sync-server
+      - websocket
+    restart: unless-stopped
+
+  mcp-server:
+    build:
+      context: .
+      dockerfile: mcp-server/Dockerfile
+    env_file:
+      - .env
+    ports:
+      - "${MCP_PORT:-3003}:3003"
+    environment:
+      - MCP_TRANSPORT=http
+      - MCP_PORT=${MCP_PORT:-3003}
+      - MCP_HOST=${MCP_HOST:-0.0.0.0}
+      - SYNC_SERVER_URL=http://sync-server:3001
+    depends_on:
+      - sync-server
+    restart: unless-stopped
+
+volumes:
+  drawx_data:

@@ -1,20 +1,68 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import Database from 'better-sqlite3';
 import type { DiagramDocument } from '@drawx/shared-types';
 
-const diagrams = new Map<string, DiagramDocument>();
+const dbPath = process.env.DATABASE_PATH ?? './data/drawx.db';
+mkdirSync(dirname(dbPath), { recursive: true });
+
+const db = new Database(dbPath);
+db.pragma('journal_mode = WAL');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS diagrams (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )
+`);
+
+interface DiagramRow {
+  data: string;
+}
 
 export function getDiagram(id: string): DiagramDocument | undefined {
-  return diagrams.get(id);
+  const row = db
+    .prepare('SELECT data FROM diagrams WHERE id = ?')
+    .get(id) as DiagramRow | undefined;
+
+  if (!row) {
+    return undefined;
+  }
+
+  return JSON.parse(row.data) as DiagramDocument;
 }
 
 export function listDiagrams(): DiagramDocument[] {
-  return Array.from(diagrams.values());
+  const rows = db
+    .prepare('SELECT data FROM diagrams ORDER BY updated_at DESC')
+    .all() as DiagramRow[];
+
+  return rows.map((row) => JSON.parse(row.data) as DiagramDocument);
 }
 
 export function saveDiagram(doc: DiagramDocument): DiagramDocument {
   const updated: DiagramDocument = {
     ...doc,
-    updatedAt: new Date().toISOString()
+    updatedAt: new Date().toISOString(),
   };
-  diagrams.set(updated.id, updated);
+
+  db.prepare(
+    `
+    INSERT INTO diagrams (id, title, data, updated_at)
+    VALUES (@id, @title, @data, @updatedAt)
+    ON CONFLICT(id) DO UPDATE SET
+      title = excluded.title,
+      data = excluded.data,
+      updated_at = excluded.updated_at
+  `
+  ).run({
+    id: updated.id,
+    title: updated.title,
+    data: JSON.stringify(updated),
+    updatedAt: updated.updatedAt,
+  });
+
   return updated;
 }
