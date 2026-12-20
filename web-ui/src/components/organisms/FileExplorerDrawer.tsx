@@ -18,6 +18,10 @@ export function FileExplorerDrawer({ sync, close }: Props) {
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const { refresh } = sync;
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
   const matches = (name: string) => name.toLowerCase().includes(query.toLowerCase());
   async function create(source: string | DiagramDocument) {
     setCreating(true);

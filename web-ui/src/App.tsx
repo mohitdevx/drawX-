@@ -215,6 +215,29 @@ export function App() {
           ))}
         </Popup>
       )}
+      {sync.incomingFile && !sync.error && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-[60] flex w-max max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-lg border border-stroke bg-panel px-4 py-2.5 text-sm text-ink shadow-menu"
+        >
+          <span className="truncate">
+            New diagram: <strong>{sync.incomingFile.title}</strong>
+          </span>
+          <button
+            className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-white hover:brightness-95"
+            onClick={() => void sync.openIncoming()}
+          >
+            Open
+          </button>
+          <button
+            aria-label="Dismiss new diagram notice"
+            className="control p-1"
+            onClick={sync.dismissIncoming}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
       {sync.error && (
         <div
           role="alert"

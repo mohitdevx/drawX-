@@ -38,8 +38,10 @@ export function useDiagramSync() {
   const [doc, setDoc] = useState(example);
   const current = useRef(doc);
   const [online, setOnline] = useState(false);
+  const onlineRef = useRef(online);
+  onlineRef.current = online;
   const [socket, setSocket] = useState<WebSocket>();
-  const connected = !!socket;
+  const [incomingFile, setIncomingFile] = useState<{ id: string; title: string } | null>(null);
   const [presenceCount, setPresenceCount] = useState(1);
   const [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,9 +73,79 @@ export function useDiagramSync() {
       setPast([]);
       setFuture([]);
       setLocation(next.id);
+      setIncomingFile((cur) => (cur?.id === next.id ? null : cur));
     },
     [show]
   );
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch(API, { signal: AbortSignal.timeout(3500) });
+      if (!res.ok) return false;
+      const remote = (await res.json()) as Doc[];
+      setOnline(true);
+      const remoteIds = new Set(remote.map((entry) => entry.id));
+      for (const entry of remote) serverStamp.current.set(entry.id, entry.updatedAt);
+      for (const knownId of Array.from(serverStamp.current.keys())) {
+        if (!remoteIds.has(knownId)) serverStamp.current.delete(knownId);
+      }
+      setServerIds(remoteIds);
+      setDiagrams((old) => {
+        const localOnly = old.filter((d) => !remoteIds.has(d.id));
+        const merged = [...remote, ...localOnly];
+        merged.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        return merged;
+      });
+      const active = current.current;
+      const activeRemote = remote.find((d) => d.id === active.id);
+      if (
+        activeRemote &&
+        !queue.current.has(active.id) &&
+        !writing.current.has(active.id) &&
+        activeRemote.updatedAt > active.updatedAt
+      ) {
+        revision.current++;
+        show(activeRemote);
+        setPast([]);
+        setFuture([]);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }, [show]);
+
+  const syncDiagramById = useCallback(async (id: string, event: string) => {
+    if (event === 'diagram:deleted') {
+      serverStamp.current.delete(id);
+      setServerIds((old) => {
+        if (!old.has(id)) return old;
+        const next = new Set(old);
+        next.delete(id);
+        return next;
+      });
+      setDiagrams((list) => list.filter((d) => d.id !== id));
+      setIncomingFile((cur) => (cur?.id === id ? null : cur));
+      return;
+    }
+    try {
+      const res = await fetch(API + '/' + encodeURIComponent(id), {
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!res.ok) return;
+      const fetched = (await res.json()) as Doc;
+      const isNew = !serverStamp.current.has(id);
+      setOnline(true);
+      serverStamp.current.set(id, fetched.updatedAt);
+      setServerIds((old) => (old.has(id) ? old : new Set(old).add(id)));
+      setDiagrams((list) => [fetched, ...list.filter((d) => d.id !== id)]);
+      if (isNew && current.current.id !== id && !skipping.current.has(id)) {
+        setIncomingFile({ id: fetched.id, title: fetched.title });
+      }
+    } catch {
+      // Non-fatal; drawer refresh will reconcile later
+    }
+  }, []);
 
   const localError = useCallback(
     () => setError('Device storage failed. Export a copy before closing this tab.'),
@@ -223,13 +295,15 @@ export function useDiagramSync() {
 
   const activeId = doc.id;
   const remoteFile = online && serverIds.has(activeId);
+  const connected = !!socket && remoteFile;
   useEffect(() => {
-    if (!remoteFile) return;
     let closed = false;
     let timer: number;
+    let retryTimer: number;
     let ws: WebSocket;
+    const channel = remoteFile ? activeId : '__workspace__';
     function connect() {
-      ws = new WebSocket(WS + '?diagramId=' + encodeURIComponent(activeId));
+      ws = new WebSocket(WS + '?diagramId=' + encodeURIComponent(channel));
       const accept = (incoming: Doc) => {
         if (
           closed ||
@@ -252,25 +326,52 @@ export function useDiagramSync() {
       ws.addEventListener('open', () => {
         if (closed) return;
         setSocket(ws);
-        // Catch up on edits made while another file was open or the socket was down.
-        fetch(API + '/' + encodeURIComponent(activeId))
-          .then(async (res) => {
-            if (res.ok) accept(await res.json());
-          })
-          .catch(() => ws.close());
+        if (!onlineRef.current) {
+          void refresh().then((ok) => {
+            if (!ok && !closed) {
+              retryTimer = window.setTimeout(() => void refresh(), 2500);
+            }
+          });
+        } else if (remoteFile) {
+          // Catch up on edits made while another file was open or the socket was down.
+          fetch(API + '/' + encodeURIComponent(activeId))
+            .then(async (res) => {
+              if (res.ok) accept(await res.json());
+            })
+            .catch(() => ws.close());
+        }
       });
       ws.addEventListener('close', () => {
         if (!closed) {
           setSocket(undefined);
+          setPresenceCount(1);
           timer = window.setTimeout(connect, 4000);
         }
       });
       ws.addEventListener('message', (event) => {
-        if (closed || current.current.id !== activeId || skipping.current.has(activeId)) return;
-        const msg = JSON.parse(event.data);
-        if (msg.type === 'presence') setPresenceCount(msg.count);
+        if (closed) return;
+        const msg = JSON.parse(event.data) as {
+          type?: string;
+          count?: number;
+          diagramId?: string;
+          event?: string;
+          data?: Doc;
+        };
+        if (msg.type === 'workspace:changed' && msg.diagramId && msg.event) {
+          void syncDiagramById(msg.diagramId, msg.event);
+          return;
+        }
+        if (current.current.id !== activeId || skipping.current.has(activeId)) return;
+        if (msg.type === 'presence' && typeof msg.count === 'number') setPresenceCount(msg.count);
         if (msg.type === 'diagram:updated' && msg.data) accept(msg.data);
         if (msg.type === 'diagram:deleted') {
+          serverStamp.current.delete(activeId);
+          setServerIds((old) => {
+            if (!old.has(activeId)) return old;
+            const next = new Set(old);
+            next.delete(activeId);
+            return next;
+          });
           const copy = {
             ...current.current,
             id: newId(),
@@ -287,10 +388,11 @@ export function useDiagramSync() {
     return () => {
       closed = true;
       clearTimeout(timer);
+      clearTimeout(retryTimer);
       ws.close();
       setSocket(undefined);
     };
-  }, [activeId, remoteFile, select, show, localError]);
+  }, [activeId, remoteFile, select, show, localError, refresh, syncDiagramById]);
 
   const commitChange = useCallback(
     (next: Doc, field = '') => {
@@ -371,6 +473,12 @@ export function useDiagramSync() {
         const res = await fetch(API + '/' + encodeURIComponent(id), { method: 'DELETE' });
         if (!res.ok && res.status !== 404) throw new Error('Unable to delete this file.');
         serverStamp.current.delete(id);
+        setServerIds((old) => {
+          if (!old.has(id)) return old;
+          const next = new Set(old);
+          next.delete(id);
+          return next;
+        });
       } finally {
         skipping.current.delete(id);
       }
@@ -382,13 +490,40 @@ export function useDiagramSync() {
     if (activeId === id) select(remaining[0]);
   }
 
+  const openIncoming = useCallback(async () => {
+    if (!incomingFile) return;
+    const targetId = incomingFile.id;
+    setIncomingFile(null);
+    const localMatch = diagrams.find((d) => d.id === targetId);
+    if (localMatch) {
+      select(localMatch);
+      return;
+    }
+    try {
+      const res = await fetch(API + '/' + encodeURIComponent(targetId), {
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!res.ok) return;
+      const fetched = (await res.json()) as Doc;
+      serverStamp.current.set(fetched.id, fetched.updatedAt);
+      setServerIds((old) => (old.has(fetched.id) ? old : new Set(old).add(fetched.id)));
+      select(fetched);
+    } catch {
+      setError('Could not load the new diagram.');
+    }
+  }, [incomingFile, diagrams, select]);
+
   return {
     diagrams,
     doc,
     publish: online && !serverIds.has(activeId) ? () => save(doc, true) : undefined,
     select,
-    socket,
-    online: online && serverIds.has(activeId),
+    refresh,
+    incomingFile,
+    dismissIncoming: () => setIncomingFile(null),
+    openIncoming,
+    socket: remoteFile ? socket : undefined,
+    online: remoteFile,
     connected,
     presenceCount,
     pending,

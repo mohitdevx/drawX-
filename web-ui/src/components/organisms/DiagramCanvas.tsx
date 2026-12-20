@@ -200,6 +200,15 @@ function Inner({
       cancelAnimationFrame(frame);
     };
   }, [canvasRef, fit, focus]);
+  const prevNodeCount = useRef(doc.nodes.length);
+  useEffect(() => {
+    const previous = prevNodeCount.current;
+    prevNodeCount.current = doc.nodes.length;
+    if (previous === 0 && doc.nodes.length > 0) {
+      const frame = requestAnimationFrame(() => fit(undefined, 200));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [doc.nodes.length, fit]);
 
   function choose(next: Tool) {
     setTool(next);
