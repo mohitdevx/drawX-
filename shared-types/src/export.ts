@@ -1,6 +1,7 @@
 import type { DiagramDocument } from './schema.js';
+import { serializeDsl } from './dsl.js';
 
-export type ExportFormat = 'json' | 'dsl' | 'mermaid';
+export type ExportFormat = 'json' | 'dsl' | 'mermaid' | 'markdown';
 
 export function exportDiagramBody(doc: DiagramDocument, format: ExportFormat = 'json'): string {
   if (format === 'json') {
@@ -12,8 +13,9 @@ export function exportDiagramBody(doc: DiagramDocument, format: ExportFormat = '
         nodes: doc.nodes,
         edges: doc.edges,
         groups: doc.groups,
+        dsl: doc.dsl,
         notes: doc.notes,
-        updatedAt: doc.updatedAt
+        updatedAt: doc.updatedAt,
       },
       null,
       2
@@ -21,18 +23,31 @@ export function exportDiagramBody(doc: DiagramDocument, format: ExportFormat = '
   }
 
   if (format === 'dsl') {
-    if (doc.dsl.trim()) return doc.dsl;
-    return doc.edges
-      .map((edge) => (edge.label ? `${edge.source} -> ${edge.target}: ${edge.label}` : `${edge.source} -> ${edge.target}`))
-      .join('\n');
+    return doc.dsl.trim() ? doc.dsl : serializeDsl(doc);
   }
 
-  const lines = ['flowchart LR'];
+  if (format === 'markdown') {
+    const mermaid = exportDiagramBody(doc, 'mermaid');
+    return `# ${doc.title}\n\n${doc.notes.trim()}\n\n## Diagram\n\n\`\`\`mermaid\n${mermaid}\n\`\`\`\n`;
+  }
+
+  const lines = [doc.type === 'flowchart' ? 'flowchart TD' : 'flowchart LR'];
   for (const node of doc.nodes) {
-    lines.push(`  ${node.id}["${node.label}"]`);
+    if (node.shape === 'diamond') {
+      lines.push(`  ${node.id}{"${node.label}"}`);
+    } else if (node.shape === 'oval') {
+      lines.push(`  ${node.id}(["${node.label}"])`);
+    } else {
+      lines.push(`  ${node.id}["${node.label}"]`);
+    }
   }
   for (const edge of doc.edges) {
-    lines.push(edge.label ? `  ${edge.source} -->|"${edge.label}"| ${edge.target}` : `  ${edge.source} --> ${edge.target}`);
+    const arrow = edge.style === 'dashed' ? '-.->' : '-->';
+    lines.push(
+      edge.label
+        ? `  ${edge.source} ${arrow}|"${edge.label}"| ${edge.target}`
+        : `  ${edge.source} ${arrow} ${edge.target}`
+    );
   }
   return lines.join('\n');
 }

@@ -4,9 +4,11 @@
   "private": true,
   "description": "System design and diagramming workspace with MCP server and live-synced React web UI",
   "scripts": {
+    "dev:ws": "pnpm --filter @drawx/websocket dev",
     "dev:sync": "pnpm --filter @drawx/sync-server dev",
     "dev:mcp": "pnpm --filter @drawx/mcp-server dev",
     "dev:web": "pnpm --filter @drawx/web-ui dev",
+    "dev:all": "pnpm --parallel --filter @drawx/websocket --filter @drawx/sync-server --filter @drawx/mcp-server --filter @drawx/web-ui dev",
     "build": "pnpm -r build",
     "lint:ox": "oxlint .",
     "lint:eslint": "eslint .",

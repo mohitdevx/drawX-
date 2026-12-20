@@ -1,20 +1,40 @@
 import type { DiagramDocument } from '@drawx/shared-types';
 
-const SYNC_URL = process.env.DRAWX_SYNC_URL ?? 'http://localhost:4000';
+const syncServerUrl = process.env.SYNC_SERVER_URL ?? 'http://localhost:3001';
 
-export async function fetchDiagram(id: string): Promise<DiagramDocument | null> {
-  const res = await fetch(`${SYNC_URL}/diagrams/${encodeURIComponent(id)}`);
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Sync server error: ${res.status}`);
+export async function fetchDiagrams(): Promise<DiagramDocument[]> {
+  const res = await fetch(`${syncServerUrl}/api/diagrams`);
+  if (!res.ok) {
+    throw new Error(`Failed to list diagrams: ${res.status}`);
+  }
+  return (await res.json()) as DiagramDocument[];
+}
+
+export async function fetchDiagram(id: string): Promise<DiagramDocument> {
+  const res = await fetch(`${syncServerUrl}/api/diagrams/${encodeURIComponent(id)}`);
+  if (!res.ok) {
+    throw new Error(`Diagram "${id}" not found (${res.status})`);
+  }
   return (await res.json()) as DiagramDocument;
 }
 
 export async function upsertDiagram(doc: DiagramDocument): Promise<DiagramDocument> {
-  const res = await fetch(`${SYNC_URL}/diagrams/${encodeURIComponent(doc.id)}`, {
+  const res = await fetch(`${syncServerUrl}/api/diagrams/${encodeURIComponent(doc.id)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(doc)
+    body: JSON.stringify(doc),
   });
-  if (!res.ok) throw new Error(`Sync server error: ${res.status}`);
+  if (!res.ok) {
+    throw new Error(`Failed to save diagram "${doc.id}": ${res.status}`);
+  }
   return (await res.json()) as DiagramDocument;
+}
+
+export async function deleteDiagramById(id: string): Promise<void> {
+  const res = await fetch(`${syncServerUrl}/api/diagrams/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to delete diagram "${id}": ${res.status}`);
+  }
 }

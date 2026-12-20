@@ -1,7 +1,12 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
-import type { DiagramDocument } from '@drawx/shared-types';
+import {
+  computeAutoLayout,
+  createDocumentFromTemplate,
+  parseDsl,
+  type DiagramDocument,
+} from '@drawx/shared-types';
 
 const dbPath = process.env.DATABASE_PATH ?? './data/drawx.db';
 mkdirSync(dirname(dbPath), { recursive: true });
@@ -65,4 +70,24 @@ export function saveDiagram(doc: DiagramDocument): DiagramDocument {
   });
 
   return updated;
+}
+
+export function deleteDiagram(id: string): boolean {
+  const res = db.prepare('DELETE FROM diagrams WHERE id = ?').run(id);
+  return res.changes > 0;
+}
+
+export async function seedDefaultDiagramIfEmpty(): Promise<void> {
+  const existing = listDiagrams();
+  if (existing.length > 0) return;
+
+  const base = createDocumentFromTemplate('default', 'cloud-microservices');
+  const parsed = parseDsl(base.dsl);
+  const laidOut = await computeAutoLayout({
+    ...base,
+    nodes: parsed.nodes,
+    edges: parsed.edges,
+    groups: parsed.groups,
+  });
+  saveDiagram(laidOut);
 }

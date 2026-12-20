@@ -1,20 +1,106 @@
-import type { WebSocket } from 'ws';
-import type { DiagramDocument } from '@drawx/shared-types';
+import { createServer } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
 
-const clients = new Set<WebSocket>();
+const port = Number(process.env.WS_PORT ?? 3002);
 
-export function registerClient(socket: WebSocket): void {
-  clients.add(socket);
-  socket.on('close', () => {
-    clients.delete(socket);
-  });
+interface ClientMeta {
+  ws: WebSocket;
+  diagramId: string;
 }
 
-export function broadcastDiagram(doc: DiagramDocument): void {
-  const payload = JSON.stringify({ type: 'diagram:update', diagram: doc });
-  for (const client of clients) {
-    if (client.readyState === 1) {
-      client.send(payload);
-    }
+const clients = new Set<ClientMeta>();
+
+function broadcastPresence(diagramId: string): void {
+  const roomClients = Array.from(clients).filter(
+    (c) => c.ws.readyState === WebSocket.OPEN && (c.diagramId === diagramId || c.diagramId === '*')
+  );
+  const payload = JSON.stringify({
+    type: 'presence',
+    diagramId,
+    count: roomClients.length,
+  });
+  for (const client of roomClients) {
+    client.ws.send(payload);
   }
 }
+
+const httpServer = createServer((req, res) => {
+  if (req.url === '/health' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ status: 'ok', clients: clients.size }));
+    return;
+  }
+
+  if (req.url === '/broadcast' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
+    req.on('end', () => {
+      try {
+        const payload = JSON.parse(body) as { diagramId?: string; type?: string; data?: unknown };
+        const message = JSON.stringify({
+          type: payload.type ?? 'diagram:updated',
+          diagramId: payload.diagramId,
+          data: payload.data,
+        });
+
+        let delivered = 0;
+        for (const client of clients) {
+          if (
+            client.ws.readyState === WebSocket.OPEN &&
+            (!payload.diagramId || client.diagramId === payload.diagramId || client.diagramId === '*')
+          ) {
+            client.ws.send(message);
+            delivered++;
+          }
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, delivered }));
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
+      }
+    });
+    return;
+  }
+
+  res.writeHead(404, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: 'Not found' }));
+});
+
+const wss = new WebSocketServer({ server: httpServer });
+
+wss.on('connection', (ws, req) => {
+  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+  const diagramId = url.searchParams.get('diagramId') ?? '*';
+  const meta: ClientMeta = { ws, diagramId };
+  clients.add(meta);
+
+  ws.send(JSON.stringify({ type: 'connected', diagramId }));
+  broadcastPresence(diagramId);
+
+  ws.on('message', (raw) => {
+    try {
+      const msg = JSON.parse(raw.toString()) as { type?: string; diagramId?: string };
+      if (msg.type === 'subscribe' && msg.diagramId) {
+        const prev = meta.diagramId;
+        meta.diagramId = msg.diagramId;
+        broadcastPresence(prev);
+        broadcastPresence(meta.diagramId);
+      }
+    } catch {
+      // Ignore malformed client messages
+    }
+  });
+
+  ws.on('close', () => {
+    clients.delete(meta);
+    broadcastPresence(meta.diagramId);
+  });
+});
+
+httpServer.listen(port, '0.0.0.0', () => {
+  console.log(`DrawX WebSocket hub listening on :${port}`);
+});

@@ -3,6 +3,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { registerDiagramTools } from './tools/diagramTools.js';
+import { registerNodeTools } from './tools/nodeTools.js';
+import { registerIconTools } from './tools/iconTools.js';
+import { registerLayoutTools } from './tools/layoutTools.js';
 
 function createMcpServer(): McpServer {
   const server = new McpServer({
@@ -10,6 +13,9 @@ function createMcpServer(): McpServer {
     version: '0.1.0',
   });
   registerDiagramTools(server);
+  registerNodeTools(server);
+  registerIconTools(server);
+  registerLayoutTools(server);
   return server;
 }
 
