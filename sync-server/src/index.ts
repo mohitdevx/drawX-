@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import { WebSocketServer } from 'ws';
 import { getDiagram, listDiagrams, saveDiagram } from './db.js';
-import { broadcastDiagram, registerClient } from './websocket.js';
+import { broadcastDiagram, registerClient } from './websocket/index.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 const app = Fastify({ logger: true });

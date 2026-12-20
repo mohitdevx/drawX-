@@ -40,5 +40,5 @@ Inside `web-ui/src/components/`, organize **all UI components** using Atomic Des
 - **No Bloated Files:** Never put all routes, tool handlers, or database logic into a single file. Split code into small, single-responsibility modules.
 - **Follow the Segregated Folder Structure:**
   - `mcp-server/src/tools/` — Separate files per tool domain (e.g., `diagramTools.ts`, `nodeTools.ts`, `iconTools.ts`, `layoutTools.ts`).
-  - `sync-server/src/` — Separate modules for server bootstrap (`index.ts`), WebSocket handlers (`websocket.ts`), REST routes (`routes/`), and database/storage (`db.ts`).
+  - `sync-server/src/` — Separate modules for server bootstrap (`index.ts`), WebSocket handlers (`websocket/`), REST routes (`routes/`), and database/storage (`db.ts`).
   - `shared-types/src/` — Separate files for `schema.ts`, `dsl.ts`, and `icons.ts`.

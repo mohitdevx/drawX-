@@ -7,7 +7,9 @@ DrawX is a system design and diagramming workspace built around a Model Context 
 ```text
 drawX/
 ├── mcp-server/      # MCP server (stdio & Streamable HTTP) for AI diagram tools
-├── sync-server/     # Fastify + WebSocket hub + SQLite persistence
+├── sync-server/     # Fastify REST API + SQLite persistence
+│   └── src/
+│       └── websocket/ # Dedicated WebSocket hub for live canvas sync
 ├── web-ui/          # React + Vite + React Flow + CodeMirror 6 frontend
 ├── shared-types/    # Shared graph schemas, DSL parser, and icon registry
 ├── specs.md         # Architecture and technical specification
