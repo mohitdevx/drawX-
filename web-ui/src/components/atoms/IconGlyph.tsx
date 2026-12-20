@@ -1,118 +1,145 @@
-import {
-  siApachekafka,
-  siCloudflare,
-  siDocker,
-  siElasticsearch,
-  siGithub,
-  siGooglebigquery,
-  siGooglecloud,
-  siGraphql,
-  siKubernetes,
-  siMongodb,
-  siNginx,
-  siNodedotjs,
-  siPostgresql,
-  siPython,
-  siRabbitmq,
-  siReact,
-  siRedis,
-  siSqlite,
-  type SimpleIcon,
-} from 'simple-icons';
+import apachekafka from 'simple-icons/icons/apachekafka.svg?raw';
+import elasticsearch from 'simple-icons/icons/elasticsearch.svg?raw';
+import github from 'simple-icons/icons/github.svg?raw';
+import googlebigquery from 'simple-icons/icons/googlebigquery.svg?raw';
+import graphql from 'simple-icons/icons/graphql.svg?raw';
+import nodedotjs from 'simple-icons/icons/nodedotjs.svg?raw';
+import rabbitmq from 'simple-icons/icons/rabbitmq.svg?raw';
+import react from 'simple-icons/icons/react.svg?raw';
+import sqlite from 'simple-icons/icons/sqlite.svg?raw';
+import stripe from 'simple-icons/icons/stripe.svg?raw';
 import {
   Box,
   Cloud,
+  CreditCard,
   Database,
   Globe,
-  HardDrive,
-  Layers,
+  Layers3,
+  Monitor,
   Network,
+  Package,
   Server,
+  ShieldCheck,
   Smartphone,
-  Terminal,
   User,
+  Waypoints,
+  type LucideIcon,
 } from 'lucide-react';
 import { findIcon } from '@drawx/shared-types';
 
-interface IconGlyphProps {
+const files: Record<string, string> = {
+  apachekafka,
+  elasticsearch,
+  github,
+  googlebigquery,
+  graphql,
+  nodedotjs,
+  rabbitmq,
+  react,
+  sqlite,
+  stripe,
+};
+const paths = Object.fromEntries(
+  Object.entries(files).map(([key, svg]) => [key, svg.match(/<path d="([^"]+)"/)?.[1]])
+);
+const symbols: Record<string, [LucideIcon, string]> = {
+  'gen-client': [Globe, 'text-sky-600'],
+  'gen-mobile': [Smartphone, 'text-blue-600 dark:text-blue-400'],
+  'gen-user': [User, 'text-blue-500'],
+  'gen-server': [Server, 'text-blue-500'],
+  'net-lb': [Network, 'text-sky-600'],
+  'net-gateway': [Waypoints, 'text-orange-500'],
+  'net-vpc': [Cloud, 'text-blue-500'],
+  'app-auth': [ShieldCheck, 'text-blue-600 dark:text-blue-400'],
+  'app-order': [Package, 'text-orange-500'],
+  'app-payment': [CreditCard, 'text-emerald-600 dark:text-emerald-400'],
+  'app-web': [Monitor, 'text-blue-500'],
+};
+const assets: Record<string, string> = {
+  'gcp-cloud-run': 'google-cloud-run',
+  googlecloud: 'google-cloud',
+  docker: 'docker-icon',
+  mongodb: 'mongodb-icon',
+  cloudflare: 'cloudflare-icon',
+  postgres: 'postgresql',
+  postgresql: 'postgresql',
+  redis: 'redis',
+  kubernetes: 'kubernetes',
+  python: 'python',
+  nginx: 'nginx',
+};
+const available = new Set([
+  'azure-icon',
+  'cloudflare-icon',
+  'docker-icon',
+  'firebase',
+  'gitlab',
+  'go',
+  'google-cloud',
+  'google-cloud-run',
+  'grafana',
+  'kafka-icon',
+  'kubernetes',
+  'mongodb-icon',
+  'mysql-icon',
+  'nginx',
+  'nodejs-icon',
+  'postgresql',
+  'prometheus',
+  'python',
+  'redis',
+  'rust',
+  'supabase-icon',
+  'terraform-icon',
+]);
+export function IconGlyph({
+  iconId = '',
+  size = 16,
+  className = '',
+}: {
   iconId?: string;
   size?: number;
   className?: string;
-}
-
-const SIMPLE_ICON_MAP: Record<string, SimpleIcon> = {
-  apachekafka: siApachekafka,
-  cloudflare: siCloudflare,
-  docker: siDocker,
-  elasticsearch: siElasticsearch,
-  github: siGithub,
-  googlebigquery: siGooglebigquery,
-  googlecloud: siGooglecloud,
-  graphql: siGraphql,
-  kubernetes: siKubernetes,
-  mongodb: siMongodb,
-  nginx: siNginx,
-  nodedotjs: siNodedotjs,
-  postgresql: siPostgresql,
-  python: siPython,
-  rabbitmq: siRabbitmq,
-  react: siReact,
-  redis: siRedis,
-  sqlite: siSqlite,
-};
-
-export function IconGlyph({ iconId, size = 16, className = '' }: IconGlyphProps) {
+}) {
   const entry = findIcon(iconId);
-  const si = entry?.simpleIconSlug ? SIMPLE_ICON_MAP[entry.simpleIconSlug] : undefined;
-
-  if (si) {
+  const key = entry?.simpleIconSlug ?? iconId;
+  const asset = iconId.startsWith('azure-')
+    ? 'azure-icon'
+    : (assets[iconId] ?? assets[key] ?? iconId);
+  if (available.has(asset) || (entry && asset.startsWith('aws-')))
+    return (
+      <img
+        draggable={false}
+        alt={entry?.name ?? iconId}
+        src={'/icons/' + asset + '.svg'}
+        width={size}
+        height={size}
+        className={'shrink-0 object-contain ' + className}
+        style={{ height: size }}
+      />
+    );
+  const brand = paths[key];
+  if (brand)
     return (
       <svg
-        role="img"
         viewBox="0 0 24 24"
         width={size}
         height={size}
-        fill={`#${si.hex}`}
-        className={`shrink-0 ${className}`}
-        aria-label={si.title}
+        fill={entry?.color ?? findIcon('gen-' + key)?.color ?? 'currentColor'}
+        className={
+          'shrink-0 ' +
+          className +
+          (key === 'github' || key === 'apachekafka' ? ' dark:fill-white' : '')
+        }
+        role="img"
+        aria-label={entry?.name ?? key}
       >
-        <path d={si.path} />
+        <path d={brand} />
       </svg>
     );
-  }
-
-  const props = { size, className: `shrink-0 ${className}` };
-
-  if (iconId?.includes('db') || iconId?.includes('rds') || iconId?.includes('sqlite')) {
-    return <Database {...props} className={`${props.className} text-indigo-400`} />;
-  }
-  if (iconId?.includes('mobile')) {
-    return <Smartphone {...props} className={`${props.className} text-amber-400`} />;
-  }
-  if (iconId?.includes('client') || iconId?.includes('cdn')) {
-    return <Globe {...props} className={`${props.className} text-emerald-400`} />;
-  }
-  if (iconId?.includes('user')) {
-    return <User {...props} className={`${props.className} text-slate-300`} />;
-  }
-  if (iconId?.includes('vpc') || iconId?.includes('lb') || iconId?.includes('gateway')) {
-    return <Network {...props} className={`${props.className} text-sky-400`} />;
-  }
-  if (iconId?.includes('s3') || iconId?.includes('blob')) {
-    return <HardDrive {...props} className={`${props.className} text-emerald-400`} />;
-  }
-  if (iconId?.includes('aws') || iconId?.includes('gcp') || iconId?.includes('azure')) {
-    return <Cloud {...props} className={`${props.className} text-amber-400`} />;
-  }
-  if (iconId?.includes('k8s')) {
-    return <Layers {...props} className={`${props.className} text-sky-400`} />;
-  }
-  if (iconId?.includes('server')) {
-    return <Server {...props} className={`${props.className} text-sky-400`} />;
-  }
-  if (iconId?.includes('node') || iconId?.includes('python')) {
-    return <Terminal {...props} className={`${props.className} text-emerald-400`} />;
-  }
-
-  return <Box {...props} className={`${props.className} text-slate-400`} />;
+  const [Icon, color] = symbols[iconId] ?? [
+    iconId.includes('db') ? Database : iconId.includes('service') ? Layers3 : Box,
+    'text-muted',
+  ];
+  return <Icon size={size} className={color + ' ' + className} />;
 }

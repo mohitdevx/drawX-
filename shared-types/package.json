@@ -4,6 +4,15 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": "./dist/browser.js",
+      "default": "./dist/index.js"
+    },
+    "./validate": "./dist/validate.js",
+    "./layout": "./dist/layout.js"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch"
@@ -12,6 +21,7 @@
     "typescript": "^5.7.2"
   },
   "dependencies": {
-    "elkjs": "^0.12.2"
+    "elkjs": "^0.12.2",
+    "zod": "^3.25.76"
   }
 }

@@ -1,54 +1,58 @@
 import { useState } from 'react';
-import { ChevronDown, Code2, Download, FileCode, FileText, Image as ImageIcon } from 'lucide-react';
+import { ChevronDown, Code2, Download, FileCode, FileText, Image } from 'lucide-react';
 import { Button } from '../atoms/Button';
+import { useDismiss } from '../atoms/Popup';
 
-export type ExportChoice = 'png' | 'svg' | 'mermaid' | 'dsl' | 'markdown' | 'json';
+const choices = [
+  ['png', 'PNG image', 'png', Image],
+  ['svg', 'SVG image', 'svg', Image],
+  ['mermaid', 'Mermaid', 'mmd', Code2],
+  ['dsl', 'Diagram code', 'eraser', FileCode],
+  ['markdown', 'Markdown', 'md', FileText],
+  ['json', 'DrawX file', 'json', FileCode],
+] as const;
+export type ExportChoice = (typeof choices)[number][0];
 
-interface ExportMenuProps {
-  onExport: (choice: ExportChoice) => void;
-}
-
-const ITEMS: Array<{ id: ExportChoice; label: string; ext: string; icon: typeof ImageIcon }> = [
-  { id: 'png', label: 'Export PNG Image', ext: '.png', icon: ImageIcon },
-  { id: 'svg', label: 'Export SVG Vector', ext: '.svg', icon: ImageIcon },
-  { id: 'mermaid', label: 'Mermaid Flowchart', ext: '.mmd', icon: Code2 },
-  { id: 'dsl', label: 'Diagram-as-Code DSL', ext: '.eraser', icon: FileCode },
-  { id: 'markdown', label: 'Markdown Spec + Diagram', ext: '.md', icon: FileText },
-  { id: 'json', label: 'Canonical JSON', ext: '.json', icon: FileCode },
-];
-
-export function ExportMenu({ onExport }: ExportMenuProps) {
+export function ExportMenu({
+  onExport,
+  hasCanvas,
+}: {
+  onExport: (format: ExportChoice) => void;
+  hasCanvas: boolean;
+}) {
   const [open, setOpen] = useState(false);
-
+  const ref = useDismiss(() => setOpen(false));
   return (
-    <div className="relative">
-      <Button variant="primary" size="sm" onClick={() => setOpen((o) => !o)}>
-        <Download className="h-3.5 w-3.5" />
-        <span>Export</span>
-        <ChevronDown className="h-3 w-3 opacity-80" />
+    <div ref={ref} className="relative">
+      <Button
+        aria-label="Export"
+        title="Export"
+        aria-expanded={open}
+        className="max-sm:border-0 max-sm:px-1.5 max-sm:shadow-none"
+        onClick={() => setOpen(!open)}
+      >
+        <Download size={16} />
+        <span className="hidden sm:block">Export</span>
+        <ChevronDown className="hidden sm:block" size={14} />
       </Button>
-
       {open && (
-        <div
-          onMouseLeave={() => setOpen(false)}
-          className="absolute right-0 top-9 z-50 w-56 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-2xl"
-        >
-          {ITEMS.map(({ id, label, ext, icon: Icon }) => (
+        <div className="menu absolute top-11 right-0 w-52">
+          {choices.map(([format, title, ext, Icon]) => (
             <button
-              key={id}
+              className="row"
+              key={format}
+              disabled={!hasCanvas && (format === 'png' || format === 'svg')}
               onClick={() => {
                 setOpen(false);
-                onExport(id);
+                onExport(format);
               }}
-              className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-slate-200 hover:bg-slate-800 cursor-pointer"
             >
-              <span className="flex items-center gap-2">
-                <Icon className="h-3.5 w-3.5 text-sky-400" />
-                {label}
-              </span>
-              <span className="font-mono text-[10px] text-slate-500">{ext}</span>
+              <Icon size={15} />
+              {title}
+              <span className="ml-auto font-mono text-xs text-muted">.{ext}</span>
             </button>
           ))}
+          {!hasCanvas && <p className="hint px-2 py-1">Show canvas to export images</p>}
         </div>
       )}
     </div>

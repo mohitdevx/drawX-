@@ -1,3 +1,4 @@
+import { parseDsl } from './dsl.js';
 import type { DiagramDocument, DiagramType } from './schema.js';
 
 export interface DiagramTemplate {
@@ -10,6 +11,56 @@ export interface DiagramTemplate {
 }
 
 export const DIAGRAM_TEMPLATES: DiagramTemplate[] = [
+  {
+    id: 'storefront',
+    title: 'E-commerce Platform',
+    type: 'architecture',
+    description: 'Web and mobile checkout with a shared gateway and three services',
+    dsl: `Web App [icon: gen-react]
+Mobile App [icon: gen-mobile]
+API Gateway [icon: net-gateway, color: orange]
+
+Services [color: blue] {
+  Auth Service [icon: app-auth, color: blue]
+  Order Service [icon: app-order, color: orange]
+  Payment Service [icon: app-payment, color: emerald]
+}
+
+Redis [icon: db-redis]
+PostgreSQL [icon: db-postgres]
+Stripe [icon: app-stripe]
+
+Web App, Mobile App > API Gateway: HTTPS
+API Gateway > Auth Service, Order Service, Payment Service
+Auth Service > Redis: Sessions
+Order Service > PostgreSQL: Read / write
+Payment Service > Stripe: Payments`,
+    notes: `# E-commerce Platform
+
+A shared backend handles sign-in, orders, and payments for the web and mobile apps.
+
+## Architecture overview
+
+Both clients send requests through a single **API Gateway**. It routes each request to one of three services.
+
+[Services](#figure-services)
+
+- **Auth Service** validates sessions against Redis.
+- **Order Service** stores orders and line items in PostgreSQL.
+- **Payment Service** creates payment intents with Stripe.
+
+## Checkout flow
+
+1. The client submits a cart to \`POST /orders\`.
+2. The order service reserves inventory and creates a pending order.
+3. A Stripe webhook confirms payment and the order moves to \`paid\`.
+
+## Open tasks
+
+- [x] Define the order schema
+- [ ] Add retries for failed webhooks
+- [ ] Set session expiry in Redis`,
+  },
   {
     id: 'cloud-microservices',
     title: 'Cloud Microservices Architecture',
@@ -87,10 +138,28 @@ Deploy Staging > Production Rollout [shape: oval, icon: aws-ecs, color: emerald]
     title: 'SaaS Workspace Data Model',
     type: 'erd',
     description: 'Users, Workspaces, Diagrams, and Revisions in SQLite',
-    dsl: `Users [icon: gen-user, color: emerald] > Workspaces [icon: net-vpc, color: blue]: owns (1:N)
-Workspaces > Diagrams [icon: gen-server, color: cyan]: contains (1:N)
-Diagrams > Revisions [icon: db-sqlite, color: indigo]: snapshots (1:N)
-Diagrams > ShareLinks [icon: net-gateway, color: amber]: publishes (1:N)`,
+    dsl: `Users [icon: gen-user] {
+  id uuid pk
+  email string
+}
+Workspaces {
+  id uuid pk
+  owner_id uuid fk
+  name string
+}
+Diagrams {
+  id uuid pk
+  workspace_id uuid fk
+  title string
+}
+Revisions {
+  id uuid pk
+  diagram_id uuid fk
+  created_at timestamp
+}
+Users.id > Workspaces.owner_id
+Workspaces.id > Diagrams.workspace_id
+Diagrams.id > Revisions.diagram_id`,
     notes: `# SaaS Workspace ERD
 
 ## Entities
@@ -117,4 +186,28 @@ export function createDocumentFromTemplate(
     notes: tpl.notes,
     updatedAt: new Date().toISOString(),
   };
+}
+
+// Pre-position this example so a new workspace is immediately interactive, even offline.
+export function storefront(id = 'default'): DiagramDocument {
+  const base = createDocumentFromTemplate(id, 'storefront');
+  const graph = parseDsl(base.dsl);
+  const positions = [
+    [148, 0],
+    [428, 0],
+    [288, 152],
+    [28, 62],
+    [288, 62],
+    [548, 62],
+    [28, 500],
+    [288, 500],
+    [548, 500],
+  ];
+  graph.nodes.forEach((node, i) => {
+    const [x, y] = positions[i];
+    node.position = { x, y };
+  });
+  graph.groups[0].position = { x: 0, y: 286 };
+  graph.groups[0].size = { width: 760, height: 162 };
+  return { ...base, ...graph };
 }

@@ -1,114 +1,207 @@
-import { FileCode2, Plus, Trash2, X } from 'lucide-react';
-import { DIAGRAM_TEMPLATES, type DiagramDocument } from '@drawx/shared-types';
+import { useRef, useState, useEffect } from 'react';
+import { FilePlus2, Files, FolderInput, Trash2, Upload, Workflow } from 'lucide-react';
+import {
+  DIAGRAM_TEMPLATES,
+  parseDsl,
+  createDocumentFromTemplate,
+  type DiagramDocument,
+} from '@drawx/shared-types';
+import { historyFor, type useDiagramSync } from '../../hooks/useDiagramSync';
+import { layout } from '../../hooks/layout';
 import { Button } from '../atoms/Button';
+import { Popup } from '../atoms/Popup';
+import { SearchBar } from '../molecules/SearchBar';
 
-interface FileExplorerDrawerProps {
-  open: boolean;
-  diagrams: DiagramDocument[];
-  activeId: string;
-  onSelect: (id: string) => void;
-  onCreateFromTemplate: (templateId: string) => void;
-  onDelete: (id: string) => void;
-  onClose: () => void;
+type Props = { sync: ReturnType<typeof useDiagramSync>; close: () => void };
+export function FileExplorerDrawer({ sync, close }: Props) {
+  const [query, search] = useState('');
+  const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const matches = (name: string) => name.toLowerCase().includes(query.toLowerCase());
+  async function create(source: string | DiagramDocument) {
+    setCreating(true);
+    try {
+      await sync.createDiagram(source);
+      close();
+    } catch {
+      setError('Could not create this diagram. Check its structure.');
+    } finally {
+      setCreating(false);
+    }
+  }
+  async function importFile(file: File) {
+    try {
+      const text = await file.text();
+      const title = file.name.replace(/\.[^.]+$/, '');
+      if (file.name.endsWith('.json')) {
+        const { ImportedDocumentSchema } = await import('@drawx/shared-types/validate');
+        const doc = ImportedDocumentSchema.parse(JSON.parse(text));
+        await create(doc);
+      } else {
+        const markdown = file.name.endsWith('.md');
+        const dsl = markdown ? '' : text;
+        await create(
+          await layout({
+            ...createDocumentFromTemplate('import'),
+            title,
+            dsl,
+            notes: markdown ? text : '',
+            ...parseDsl(dsl),
+          })
+        );
+      }
+    } catch {
+      setError('Select a valid DrawX JSON, Markdown, or diagram code file.');
+    }
+  }
+  return (
+    <Popup title="Workspace files" onClose={close}>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Button variant="primary" disabled={creating} onClick={() => void create('blank')}>
+          <FilePlus2 size={16} />
+          New file
+        </Button>
+        <Button onClick={() => input.current?.click()}>
+          <Upload size={16} />
+          Import
+        </Button>
+        <input
+          type="file"
+          accept=".json,.eraser,.md,.txt"
+          className="hidden"
+          ref={input}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void importFile(file);
+            e.target.value = '';
+          }}
+        />
+      </div>
+      <SearchBar
+        value={query}
+        onChange={search}
+        placeholder="Search files, folders and templates"
+      />
+      {error && (
+        <p role="alert" className="mt-2 text-red-500">
+          {error}
+        </p>
+      )}
+      <div className="mt-3 max-h-[30vh] overflow-y-auto">
+        {sync.diagrams
+          .filter((d) => matches((d.folder ?? '') + d.title))
+          .map((d) => (
+            <div
+              key={d.id}
+              className={`flex items-center rounded-lg px-2 py-1.5 ${sync.doc.id === d.id ? 'bg-tint text-brand' : 'hover:bg-soft'}`}
+            >
+              <button
+                onClick={() => {
+                  sync.select(d);
+                  close();
+                }}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              >
+                <Files size={17} />
+                <span className="truncate text-sm font-medium">
+                  {d.folder && <span className="text-muted">{d.folder} / </span>}
+                  {d.title}
+                  <span className="mt-0.5 block text-xs font-normal text-muted">
+                    {d.nodes.length} nodes · {d.type}
+                  </span>
+                </span>
+              </button>
+              {d.id === sync.doc.id && (
+                <button
+                  className="control"
+                  title="Move to folder"
+                  aria-label="Move to folder"
+                  onClick={() => {
+                    const folder = prompt(
+                      'Folder name (leave empty for workspace)',
+                      d.folder ?? ''
+                    );
+                    if (folder !== null) sync.commitChange({ ...d, folder: folder.trim() });
+                  }}
+                >
+                  <FolderInput size={16} />
+                </button>
+              )}
+              {sync.diagrams.length > 1 && (
+                <button
+                  className="control hover:text-red-600"
+                  title="Delete file"
+                  aria-label={'Delete ' + d.title}
+                  onClick={() => {
+                    if (confirm('Delete “' + d.title + '” and its history?'))
+                      void sync
+                        .deleteDiagram(d.id)
+                        .catch(() => setError('Could not delete this file.'));
+                  }}
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </div>
+          ))}
+      </div>
+      <h3 className="mt-4 mb-2 border-t border-stroke pt-4 font-semibold">Templates</h3>
+      {DIAGRAM_TEMPLATES.filter((t) => matches(t.title + t.type)).map((t) => (
+        <button key={t.id} disabled={creating} className="row" onClick={() => void create(t.id)}>
+          <Workflow size={18} className="text-brand" />
+          <span className="font-medium">
+            {t.title}
+            <span className="mt-0.5 block text-xs font-normal text-muted">{t.description}</span>
+          </span>
+        </button>
+      ))}
+    </Popup>
+  );
 }
 
-export function FileExplorerDrawer({
-  open,
-  diagrams,
-  activeId,
-  onSelect,
-  onCreateFromTemplate,
-  onDelete,
-  onClose,
-}: FileExplorerDrawerProps) {
-  if (!open) return null;
-
+export function VersionHistory({ sync, close }: Props) {
+  const [versions, setVersions] = useState<DiagramDocument[]>([]);
+  useEffect(() => {
+    void historyFor(sync.doc.id).then(setVersions);
+  }, [sync.doc.id]);
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900/95">
-      <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-          Workspace Files
-        </span>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-100 cursor-pointer">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-3 space-y-4">
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">Saved Diagrams</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => onCreateFromTemplate('cloud-microservices')}
-            >
-              <Plus className="h-3 w-3" />
-              New
-            </Button>
-          </div>
-          <div className="space-y-1">
-            {diagrams.length === 0 && (
-              <p className="px-2 py-1.5 text-xs text-slate-500">
-                Active local document (start sync-server to list SQLite files)
-              </p>
-            )}
-            {diagrams.map((d) => (
-              <div
-                key={d.id}
-                className={`group flex items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                  d.id === activeId
-                    ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                    : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <button
-                  onClick={() => onSelect(d.id)}
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
-                >
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{d.title}</div>
-                    <div className="text-[10px] capitalize text-slate-500">
-                      {d.type} · {d.nodes.length} nodes
-                    </div>
-                  </div>
-                </button>
-                {diagrams.length > 1 && (
-                  <button
-                    onClick={() => onDelete(d.id)}
-                    className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 cursor-pointer"
-                    title="Delete file"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="border-t border-slate-800 pt-3">
-          <div className="mb-2 text-[11px] font-medium text-slate-400">Starter Templates</div>
-          <div className="space-y-1.5">
-            {DIAGRAM_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                onClick={() => onCreateFromTemplate(tpl.id)}
-                className="w-full rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-left hover:border-sky-500/40 hover:bg-slate-800/70 cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-200">{tpl.title}</span>
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] uppercase text-sky-400">
-                    {tpl.type}
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] text-slate-500">{tpl.description}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </aside>
+    <Popup title="Version history" onClose={close}>
+      <p className="mb-3 text-muted">
+        Up to 15 recent snapshots on this device. A restore can be undone.
+      </p>
+      {!versions.length && <p>There are no earlier versions yet.</p>}
+      {versions.map((v) => (
+        <details key={v.updatedAt} className="border-t border-stroke py-3 text-sm">
+          <summary>
+            {new Date(v.updatedAt).toLocaleString()} · {v.nodes.length} nodes
+          </summary>
+          <pre className="my-3 max-h-52 overflow-auto rounded-lg bg-soft p-3 text-xs">
+            {v.title}
+            {'\n\n'}
+            {v.dsl}
+            {'\n\n'}
+            {v.notes}
+          </pre>
+          <Button
+            onClick={() => {
+              sync.commitChange(v);
+              close();
+            }}
+          >
+            Restore
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              void sync.createDiagram({ ...v, title: v.title + ' copy' });
+              close();
+            }}
+          >
+            Duplicate
+          </Button>
+        </details>
+      ))}
+    </Popup>
   );
 }

@@ -1,105 +1,164 @@
-import { useState } from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { memo, useState } from 'react';
+import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
+import type { DiagramNode } from '@drawx/shared-types';
 import { IconGlyph } from '../atoms/IconGlyph';
-import type { NodeShape } from '@drawx/shared-types';
 
-export interface DeviceNodeData extends Record<string, unknown> {
-  label: string;
-  subtitle?: string;
-  icon?: string;
-  color?: string;
-  shape?: NodeShape;
-  onLabelChange?: (id: string, nextLabel: string) => void;
-}
-
-const ACCENT_MAP: Record<string, string> = {
-  blue: 'border-sky-500/60 shadow-sky-500/10',
-  orange: 'border-amber-500/60 shadow-amber-500/10',
-  amber: 'border-amber-500/60 shadow-amber-500/10',
-  emerald: 'border-emerald-500/60 shadow-emerald-500/10',
-  green: 'border-emerald-500/60 shadow-emerald-500/10',
-  red: 'border-rose-500/60 shadow-rose-500/10',
-  indigo: 'border-indigo-500/60 shadow-indigo-500/10',
-  cyan: 'border-cyan-500/60 shadow-cyan-500/10',
-  slate: 'border-slate-500/60 shadow-slate-500/10',
+const colors: Record<string, string> = {
+  blue: 'border-[#80a8ee] bg-[#edf4ff] dark:bg-[#1d3354] dark:border-blue-500',
+  orange: 'border-[#f2ad67] bg-[#fff4e7] dark:bg-[#402e20] dark:border-orange-400',
+  green: 'border-[#6bc8a2] bg-[#e8faf4] dark:bg-[#18372e] dark:border-emerald-600',
+  emerald: 'border-[#6bc8a2] bg-[#e8faf4] dark:bg-[#18372e] dark:border-emerald-600',
+  amber: 'border-amber-400 bg-amber-100 dark:bg-yellow-950',
+  red: 'border-red-300 bg-red-50 dark:bg-red-950',
+  cyan: 'border-cyan-400 bg-cyan-50 dark:bg-cyan-950',
+  indigo: 'border-indigo-400 bg-indigo-50 dark:bg-indigo-950',
+  slate: 'border-[#c6cdd9] bg-panel dark:border-slate-500',
 };
 
-export function DeviceNodeCard({ id, data, selected }: NodeProps) {
-  const nodeData = data as DeviceNodeData;
+export interface CardData extends Record<string, unknown> {
+  item: DiagramNode;
+  lifeline: number;
+  rename: (id: string, text: string) => void;
+}
+
+export function Name({
+  value,
+  rename,
+  code = false,
+}: {
+  value: string;
+  rename: (text: string) => void;
+  code?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(nodeData.label);
-
-  const shape = nodeData.shape ?? 'box';
-  const accent = ACCENT_MAP[nodeData.color ?? ''] ?? 'border-slate-700 shadow-black/40';
-  const isNote = shape === 'note';
-  const isOval = shape === 'oval';
-  const isDiamond = shape === 'diamond';
-
-  const commit = () => {
-    setEditing(false);
-    const trimmed = draft.trim();
-    if (trimmed && trimmed !== nodeData.label) {
-      nodeData.onLabelChange?.(id, trimmed);
-    } else {
-      setDraft(nodeData.label);
-    }
-  };
-
-  const containerStyle = isNote
-    ? 'rounded-lg border-amber-400/50 bg-amber-950/70 text-amber-100'
-    : isOval
-      ? `rounded-full ${accent} bg-slate-900/95 text-slate-100`
-      : isDiamond
-        ? `rounded-xl rotate-0 border-amber-500/70 bg-slate-900/95 text-slate-100 ring-1 ring-amber-500/20`
-        : `rounded-xl ${accent} bg-slate-900/95 text-slate-100`;
-
+  if (editing)
+    return (
+      <textarea
+        defaultValue={value}
+        autoFocus
+        aria-label="Edit label"
+        onFocus={(e) => e.target.select()}
+        className="nodrag nowheel h-full w-full min-w-0 resize-none rounded bg-panel px-1 text-sm text-ink outline-2 outline-brand"
+        onBlur={(e) => {
+          setEditing(false);
+          const next = e.currentTarget.value.trim();
+          if (next && next !== value) rename(next);
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            e.currentTarget.value = value;
+            e.currentTarget.blur();
+          }
+          if (e.key === 'Enter' && !e.shiftKey && !code) e.currentTarget.blur();
+        }}
+      />
+    );
   return (
-    <div
-      onDoubleClick={() => {
-        setDraft(nodeData.label);
+    <span
+      title={value}
+      className="min-w-0 cursor-text overflow-hidden whitespace-pre-wrap wrap-anywhere"
+      onDoubleClick={(e) => {
+        e.stopPropagation();
         setEditing(true);
       }}
-      className={`group relative min-w-[175px] max-w-[240px] border px-3.5 py-2.5 shadow-lg transition-all ${containerStyle} ${
-        selected ? 'ring-2 ring-sky-400 border-sky-400' : 'hover:border-slate-500'
-      }`}
     >
-      <Handle type="target" position={Position.Left} id="left" />
-      <Handle type="target" position={Position.Top} id="top" />
-
-      <div className="flex items-center gap-2.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-950/90">
-          <IconGlyph iconId={nodeData.icon} size={18} />
-        </div>
-        <div className="min-w-0 flex-1">
-          {editing ? (
-            <input
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={commit}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commit();
-                if (e.key === 'Escape') {
-                  setDraft(nodeData.label);
-                  setEditing(false);
-                }
-              }}
-              className="w-full rounded bg-slate-950 px-1.5 py-0.5 text-xs font-semibold text-slate-100 outline-none ring-1 ring-sky-400"
-            />
-          ) : (
-            <div className="truncate text-xs font-semibold leading-snug">{nodeData.label}</div>
-          )}
-          {nodeData.subtitle && (
-            <div className="truncate text-[10px] text-slate-400">{nodeData.subtitle}</div>
-          )}
-          {!nodeData.subtitle && nodeData.icon && (
-            <div className="truncate font-mono text-[10px] text-slate-500">{nodeData.icon}</div>
-          )}
-        </div>
-      </div>
-
-      <Handle type="source" position={Position.Right} id="right" />
-      <Handle type="source" position={Position.Bottom} id="bottom" />
-    </div>
+      {value}
+    </span>
   );
 }
+
+export const DeviceNodeCard = memo(function DeviceNodeCard({ id, data, selected }: NodeProps) {
+  const { item: n, lifeline, rename } = data as CardData;
+  const shape = n.shape ?? 'box';
+  const plain = shape === 'text' || shape === 'image' || shape === 'draw' || shape === 'line';
+  const color = colors[n.color ?? (shape === 'note' ? 'amber' : 'slate')] ?? colors.slate;
+  const diamond = shape === 'diamond';
+  const src = String(n.data?.src ?? '');
+  const drawing = shape === 'draw' || shape === 'line';
+  const label = (
+    <Name value={n.label} rename={(value) => rename(id, value)} code={shape === 'code'} />
+  );
+  return (
+    <>
+      {lifeline > 0 && (
+        <div
+          className="pointer-events-none absolute top-full left-1/2 border-l-[1.5px] border-dashed border-muted/70"
+          style={{ height: lifeline }}
+        />
+      )}
+      {selected && <NodeResizer minWidth={50} minHeight={30} />}
+      <div
+        className={`relative flex size-full items-center justify-center gap-2.5 text-[15.5px] leading-tight font-semibold tracking-[-0.025em] ${plain || diamond ? '' : 'border-[1.5px] shadow-[0_2px_3px_#14274b0a] ' + color} ${shape === 'oval' ? 'rounded-[50%]' : shape === 'note' ? 'rounded-sm' : 'rounded-[11px]'} ${n.fields ? 'flex-col gap-0! overflow-hidden' : drawing || shape === 'image' ? '' : 'p-2'}`}
+      >
+        {diamond && (
+          <div
+            className={
+              'absolute inset-0 -z-10 border-2 shadow-sm [transform:scale(.7)_rotate(45deg)] ' +
+              color
+            }
+          />
+        )}
+        {shape === 'cylinder' && (
+          <div className="absolute inset-x-0 top-0 h-3 rounded-[50%] border-b border-current opacity-50" />
+        )}
+        {drawing ? (
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="size-full overflow-visible"
+          >
+            <polyline
+              fill="none"
+              stroke={n.color ?? 'currentColor'}
+              vectorEffect="non-scaling-stroke"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={String(n.data?.points ?? '0,0 100,100')}
+            />
+          </svg>
+        ) : shape === 'image' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(src) ? (
+          <img className="size-full object-contain" draggable={false} src={src} alt={n.label} />
+        ) : shape === 'code' ? (
+          <pre className="nowheel size-full overflow-auto p-1 text-xs leading-normal font-normal tracking-normal">
+            {label}
+          </pre>
+        ) : n.fields ? (
+          <>
+            <div className="flex h-12 w-full shrink-0 items-center gap-2 bg-soft px-3">
+              <IconGlyph size={19} iconId={n.icon ?? 'db'} />
+              {label}
+            </div>
+            {n.fields.map((field, i) => (
+              <div
+                key={field + '-' + i}
+                className="flex h-7 w-full items-center justify-between border-t border-stroke px-3 font-mono text-[12px] font-normal"
+              >
+                <span>{field.split(' ')[0]}</span>
+                <span className="text-muted">{field.split(' ').slice(1).join(' ')}</span>
+              </div>
+            ))}
+          </>
+        ) : (
+          <>
+            {n.icon && <IconGlyph iconId={n.icon} size={29} />}
+            <div
+              className={`flex max-h-full min-w-0 flex-col justify-center gap-1 overflow-hidden ${shape === 'note' ? 'size-full text-sm font-medium' : 'text-center'}`}
+            >
+              {label}
+              {n.subtitle && (
+                <span className="truncate text-xs font-normal tracking-normal text-muted">
+                  {n.subtitle}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      {Object.values(Position).map((pos) => (
+        <Handle key={pos} type="source" position={pos} id={pos} />
+      ))}
+    </>
+  );
+});

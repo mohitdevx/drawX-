@@ -1,58 +1,207 @@
-@import "tailwindcss";
+@import '@fontsource-variable/inter';
+@import '@xyflow/react/dist/style.css';
+@import 'tailwindcss';
 
-/* Minimal overrides for React Flow handles and Markdown prose */
-.react-flow__handle {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  border: 2px solid #0f172a;
-  background: #38bdf8;
+@theme inline {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --color-ink: var(--ink);
+  --color-body: var(--body);
+  --color-muted: var(--muted);
+  --color-stroke: var(--stroke);
+  --color-panel: var(--panel);
+  --color-soft: var(--soft);
+  --color-board: var(--board);
+  --color-brand: var(--brand);
+  --color-tint: var(--tint);
+  --shadow-float: 0 3px 12px #1620380b, 0 1px 3px #1620380b;
+  --shadow-menu: 0 8px 36px #111b321a, 0 2px 7px #111b320d;
 }
-
-.react-flow__edge-text {
-  font-size: 11px;
-  font-weight: 500;
+:root {
+  --panel: #fff;
+  --board: #fbfcfe;
+  --soft: #f2f4f7;
+  --stroke: #e2e5eb;
+  --ink: #191d27;
+  --body: #393f4d;
+  --muted: #687183;
+  --brand: #255fea;
+  --tint: #eaf1ff;
+  --wire: #66748c;
 }
-
+:root.dark {
+  color-scheme: dark;
+  --panel: #1c1e24;
+  --board: #16181d;
+  --soft: #292c34;
+  --stroke: #353944;
+  --ink: #f4f5f7;
+  --body: #d3d7e2;
+  --muted: #a3aabc;
+  --brand: #89afff;
+  --tint: #24385a;
+  --wire: #9ba7be;
+}
+@custom-variant dark (&:where(.dark, .dark *));
+@layer base {
+  body {
+    @apply bg-panel text-ink antialiased;
+  }
+  button,
+  select,
+  summary {
+    @apply cursor-pointer;
+  }
+  button {
+    @apply transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40;
+  }
+  button:active {
+    @apply brightness-95;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  summary:focus-visible {
+    @apply outline-2 outline-offset-1 outline-brand;
+  }
+  svg.lucide {
+    stroke-width: 1.8;
+    flex-shrink: 0;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--stroke) transparent;
+  }
+}
+@layer components {
+  .control {
+    @apply inline-flex shrink-0 items-center justify-center gap-2 rounded-md p-2 text-[13px] font-medium text-body hover:bg-soft hover:text-ink;
+  }
+  .control[aria-pressed='true'] {
+    @apply bg-tint text-brand;
+  }
+  .floating {
+    @apply rounded-xl border border-stroke bg-panel shadow-float;
+  }
+  .menu {
+    @apply rounded-xl border border-stroke bg-panel p-1.5 text-[13px] text-body shadow-menu;
+  }
+  .row {
+    @apply flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-soft hover:text-ink;
+  }
+  .field {
+    @apply w-full rounded-lg border border-stroke bg-panel px-3 py-2 text-[13px] text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/10;
+  }
+  .hint {
+    @apply text-xs font-medium text-muted;
+  }
+  .divider {
+    @apply mx-1 h-5 w-px shrink-0 bg-stroke;
+  }
+}
+.drawx-prose {
+  @apply text-[15px] leading-[1.7] tracking-[-0.012em] text-body wrap-anywhere;
+}
 .drawx-prose h1 {
-  font-size: 1.35rem;
-  font-weight: 700;
-  margin-bottom: 0.65rem;
+  @apply mb-3 text-[1.88em] leading-tight font-bold tracking-[-0.04em] text-ink;
 }
-
 .drawx-prose h2 {
-  font-size: 1.05rem;
-  font-weight: 600;
-  margin-top: 1rem;
-  margin-bottom: 0.45rem;
+  @apply mt-7 mb-2 text-[1.24em] leading-snug font-semibold tracking-[-0.025em] text-ink;
 }
-
+.drawx-prose h3 {
+  @apply mt-5 mb-2 font-semibold text-ink;
+}
 .drawx-prose p {
-  font-size: 0.875rem;
-  line-height: 1.6;
-  margin-bottom: 0.6rem;
+  @apply mb-3;
 }
-
+.drawx-prose strong {
+  @apply font-semibold text-ink;
+}
 .drawx-prose ul,
 .drawx-prose ol {
-  font-size: 0.875rem;
-  padding-left: 1.25rem;
-  margin-bottom: 0.65rem;
-  list-style: disc;
+  @apply mb-4 list-disc space-y-2 pl-5;
 }
-
+.drawx-prose ol {
+  @apply list-decimal;
+}
+.drawx-prose li {
+  @apply pl-1 marker:font-medium marker:text-muted;
+}
+.drawx-prose li:has(> input) {
+  @apply -ml-5 list-none px-0;
+}
+.drawx-prose input {
+  @apply mr-1.5 size-[15px] cursor-pointer align-[-2px] accent-blue-600;
+}
+.drawx-prose li:has(> input:checked) {
+  @apply text-muted line-through;
+}
+.drawx-prose a {
+  @apply text-brand hover:underline;
+}
+.drawx-prose a[href^='#figure-'] {
+  @apply inline-flex items-center gap-2 rounded-md bg-tint px-2 py-1 text-[13px] font-medium;
+}
+.drawx-prose a[href^='#figure-']::before {
+  content: '';
+  @apply size-3.5 rounded-xs border-[1.5px] border-dashed;
+}
 .drawx-prose code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.8em;
-  padding: 0.1rem 0.3rem;
-  border-radius: 0.25rem;
-  background: rgba(148, 163, 184, 0.15);
+  @apply rounded-md border border-stroke bg-soft px-1.5 py-0.5 font-mono text-[0.87em] text-ink;
+}
+.drawx-prose pre {
+  @apply my-4 overflow-auto rounded-lg bg-soft p-4;
+}
+.drawx-prose pre code {
+  @apply border-0 p-0;
+}
+.drawx-prose blockquote {
+  @apply my-4 border-l-3 border-brand bg-tint p-3;
+}
+.drawx-prose table {
+  @apply mb-5 w-full text-sm;
+}
+.drawx-prose td,
+.drawx-prose th {
+  @apply border border-stroke p-2;
+}
+.drawx-prose hr {
+  @apply my-6 border-stroke;
+}
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-node-color: var(--ink);
+  --xy-edge-stroke-selected: var(--brand);
+  --xy-resize-background-color: var(--brand);
+}
+.react-flow .react-flow__handle {
+  @apply size-3 border-2 border-panel bg-brand opacity-0;
+}
+.react-flow__node:is(:hover, .selected) .react-flow__handle,
+.connecting .react-flow__handle {
+  @apply opacity-100;
+}
+.react-flow .react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--brand);
+  stroke-width: 2.25;
+}
+.react-flow .react-flow__node {
+  @apply text-ink;
+}
+.react-flow .react-flow__resize-control.handle {
+  @apply size-2 rounded-xs border-brand bg-panel;
+}
+.drawx-insert .react-flow__pane {
+  cursor: crosshair;
+}
+.drawx-pan .react-flow__pane {
+  cursor: grab;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
 }
 
-.drawx-prose pre {
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  overflow-x: auto;
-  background: rgba(15, 23, 42, 0.75);
-  margin-bottom: 0.75rem;
+.react-flow__viewport-portal button {
+  pointer-events: auto;
 }

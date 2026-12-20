@@ -1,199 +1,179 @@
-import { Trash2, X } from 'lucide-react';
+import { Check, Copy, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
 import {
   ICON_CATALOG,
+  type DiagramDocument,
   type DiagramEdge,
   type DiagramNode,
-  type NodeShape,
+  type DiagramGroup,
 } from '@drawx/shared-types';
-import { Button } from '../atoms/Button';
+import { groupKey } from '../../hooks/graph';
 
-interface InspectorPanelProps {
-  selectedNode?: DiagramNode;
-  selectedEdge?: DiagramEdge;
-  onUpdateNode: (node: DiagramNode) => void;
-  onDeleteNode: (id: string) => void;
-  onUpdateEdge: (edge: DiagramEdge) => void;
-  onDeleteEdge: (id: string) => void;
-  onClose: () => void;
+const colors = {
+  slate: '#8992a3',
+  blue: '#3878e6',
+  emerald: '#0baf82',
+  orange: '#ee8528',
+  amber: '#eeba22',
+  red: '#ee5a5a',
+};
+
+interface Props {
+  doc: DiagramDocument;
+  ids: string[];
+  update: (doc: DiagramDocument, field?: string) => void;
+  remove: () => void;
+  duplicate: () => void;
+  close: () => void;
 }
 
-const COLORS = ['blue', 'emerald', 'amber', 'red', 'indigo', 'cyan', 'slate'];
-const SHAPES: NodeShape[] = ['box', 'oval', 'diamond', 'cylinder', 'note'];
-
-export function InspectorPanel({
-  selectedNode,
-  selectedEdge,
-  onUpdateNode,
-  onDeleteNode,
-  onUpdateEdge,
-  onDeleteEdge,
-  onClose,
-}: InspectorPanelProps) {
-  if (!selectedNode && !selectedEdge) return null;
-
+export function InspectorPanel({ doc, ids, update, remove, duplicate, close }: Props) {
+  const [expand, setExpand] = useState(false);
+  const id = ids[0];
+  const node = doc.nodes.find((n) => n.id === id);
+  const group = doc.groups.find((g) => groupKey(g.id) === id);
+  const edge = doc.edges.find((e) => e.id === id);
+  const item = node ?? edge ?? group;
+  if (!item) return null;
+  const change = (patch: Partial<DiagramNode & DiagramEdge & DiagramGroup>, field?: string) => {
+    const next = { ...doc };
+    if (node) next.nodes = doc.nodes.map((n) => (n === node ? { ...n, ...patch } : n));
+    if (edge) next.edges = doc.edges.map((e) => (e === edge ? { ...e, ...patch } : e));
+    if (group) next.groups = doc.groups.map((g) => (g === group ? { ...g, ...patch } : g));
+    update(next, field ? field + id : undefined);
+  };
+  const single = ids.length === 1;
   return (
-    <div className="absolute right-4 top-4 z-30 w-64 rounded-xl border border-slate-700/90 bg-slate-900/95 p-3.5 shadow-2xl backdrop-blur">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-200">
-          {selectedNode ? 'Node Properties' : 'Edge Properties'}
-        </span>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-100 cursor-pointer">
-          <X className="h-3.5 w-3.5" />
+    <div className="menu absolute bottom-[74px] left-1/2 z-20 w-[min(300px,90%)] -translate-x-1/2">
+      <div className="flex items-center gap-1">
+        {single ? (
+          <>
+            <input
+              aria-label="Label"
+              className="field min-w-0 flex-1 border-0"
+              placeholder="Label"
+              value={item.label ?? ''}
+              onChange={(e) => change({ label: e.target.value }, 'label')}
+            />
+            <button
+              className="control"
+              title="Properties"
+              aria-label="Properties"
+              aria-pressed={expand}
+              onClick={() => setExpand(!expand)}
+            >
+              <SlidersHorizontal size={16} />
+            </button>
+          </>
+        ) : (
+          <span className="flex-1 pl-2">{ids.length} selected</span>
+        )}
+        {node && (
+          <button className="control" title="Duplicate" aria-label="Duplicate" onClick={duplicate}>
+            <Copy size={16} />
+          </button>
+        )}
+        <button
+          className="control hover:text-red-600"
+          title="Delete"
+          aria-label="Delete"
+          onClick={remove}
+        >
+          <Trash2 size={16} />
+        </button>
+        <button className="control" aria-label="Deselect" onClick={close}>
+          <X size={16} />
         </button>
       </div>
-
-      {selectedNode && (
-        <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-              Label
-            </label>
-            <input
-              value={selectedNode.label}
-              onChange={(e) => onUpdateNode({ ...selectedNode, label: e.target.value })}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-              Subtitle / Spec
-            </label>
-            <input
-              value={selectedNode.subtitle ?? ''}
-              placeholder="e.g. Node 24 · Port 3001"
-              onChange={(e) => onUpdateNode({ ...selectedNode, subtitle: e.target.value })}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-              Icon
-            </label>
-            <select
-              value={selectedNode.icon ?? ''}
-              onChange={(e) => onUpdateNode({ ...selectedNode, icon: e.target.value || undefined })}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-            >
-              <option value="">Default Box</option>
-              {ICON_CATALOG.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.name} ({i.category})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-              Shape
-            </label>
-            <div className="flex flex-wrap gap-1">
-              {SHAPES.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => onUpdateNode({ ...selectedNode, shape: s })}
-                  className={`rounded px-2 py-0.5 text-[11px] capitalize cursor-pointer ${
-                    (selectedNode.shape ?? 'box') === s
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-              Accent Color
-            </label>
-            <div className="flex gap-1.5">
-              {COLORS.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => onUpdateNode({ ...selectedNode, color: c })}
-                  className={`h-5 w-5 rounded-full border cursor-pointer ${
-                    selectedNode.color === c ? 'ring-2 ring-white border-white' : 'border-slate-600'
-                  } ${
-                    c === 'blue'
-                      ? 'bg-sky-500'
-                      : c === 'emerald'
-                        ? 'bg-emerald-500'
-                        : c === 'amber'
-                          ? 'bg-amber-500'
-                          : c === 'red'
-                            ? 'bg-rose-500'
-                            : c === 'indigo'
-                              ? 'bg-indigo-500'
-                              : c === 'cyan'
-                                ? 'bg-cyan-500'
-                                : 'bg-slate-500'
-                  }`}
-                  title={c}
+      {single && expand && (
+        <div className="max-h-[40vh] space-y-3 overflow-y-auto border-t border-stroke p-2 pt-3">
+          {node && (
+            <>
+              <input
+                className="field"
+                placeholder="Subtitle"
+                aria-label="Subtitle"
+                value={node.subtitle ?? ''}
+                onChange={(e) => change({ subtitle: e.target.value }, 'subtitle')}
+              />
+              <select
+                className="field"
+                aria-label="Icon"
+                value={node.icon ?? ''}
+                onChange={(e) => change({ icon: e.target.value || undefined })}
+              >
+                <option value="">No icon</option>
+                {ICON_CATALOG.map((icon) => (
+                  <option key={icon.id} value={icon.id}>
+                    {icon.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="field"
+                aria-label="Shape"
+                value={node.shape ?? 'box'}
+                onChange={(e) => change({ shape: e.target.value as DiagramNode['shape'] })}
+              >
+                {['box', 'oval', 'diamond', 'cylinder', 'note', 'text', 'code'].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+              {doc.type === 'erd' && (
+                <textarea
+                  aria-label="Fields"
+                  className="field"
+                  placeholder="One field per line"
+                  value={node.fields?.join('\n') ?? ''}
+                  onChange={(e) => change({ fields: e.target.value.split('\n') }, 'fields')}
                 />
-              ))}
-            </div>
-          </div>
-
-          <Button
-            variant="danger"
-            size="sm"
-            className="w-full"
-            onClick={() => onDeleteNode(selectedNode.id)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete Node
-          </Button>
-        </div>
-      )}
-
-      {selectedEdge && (
-        <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-              Edge Label
-            </label>
-            <input
-              value={selectedEdge.label ?? ''}
-              placeholder="e.g. HTTPS / REST"
-              onChange={(e) => onUpdateEdge({ ...selectedEdge, label: e.target.value })}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-              Line Style
-            </label>
-            <div className="flex gap-1.5">
-              {(['solid', 'dashed'] as const).map((st) => (
+              )}
+            </>
+          )}
+          {edge ? (
+            <>
+              <select
+                className="field"
+                aria-label="Routing"
+                value={edge.routing ?? 'elbow'}
+                onChange={(e) => change({ routing: e.target.value as DiagramEdge['routing'] })}
+              >
+                <option value="elbow">Elbow</option>
+                <option value="straight">Straight</option>
+                <option value="curve">Curved</option>
+              </select>
+              <label className="mr-4">
+                <input
+                  type="checkbox"
+                  checked={edge.style === 'dashed'}
+                  onChange={(e) => change({ style: e.target.checked ? 'dashed' : 'solid' })}
+                />{' '}
+                Dashed
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!edge.bidirectional}
+                  onChange={(e) => change({ bidirectional: e.target.checked })}
+                />{' '}
+                Both ways
+              </label>
+            </>
+          ) : (
+            <div className="flex justify-between">
+              {Object.entries(colors).map(([color, bg]) => (
                 <button
-                  key={st}
-                  onClick={() => onUpdateEdge({ ...selectedEdge, style: st })}
-                  className={`flex-1 rounded py-1 text-xs capitalize cursor-pointer ${
-                    (selectedEdge.style ?? 'solid') === st
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'bg-slate-800 text-slate-300'
-                  }`}
+                  className="flex size-7 items-center justify-center rounded-full text-white"
+                  key={color}
+                  aria-label={color}
+                  style={{ backgroundColor: bg }}
+                  onClick={() => change({ color })}
                 >
-                  {st}
+                  {(node ?? group)?.color === color && <Check size={15} />}
                 </button>
               ))}
             </div>
-          </div>
-
-          <Button
-            variant="danger"
-            size="sm"
-            className="w-full"
-            onClick={() => onDeleteEdge(selectedEdge.id)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete Connection
-          </Button>
+          )}
         </div>
       )}
     </div>

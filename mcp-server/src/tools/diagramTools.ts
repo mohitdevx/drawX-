@@ -4,23 +4,18 @@ import { computeAutoLayout, exportDiagramBody, parseDsl } from '@drawx/shared-ty
 import { deleteDiagramById, fetchDiagram, fetchDiagrams, upsertDiagram } from '../client.js';
 
 export function registerDiagramTools(server: McpServer): void {
-  server.tool(
-    'list_diagrams',
-    'List all saved diagrams in the DrawX workspace',
-    {},
-    async () => {
-      const diagrams = await fetchDiagrams();
-      const summary = diagrams.map((d) => ({
-        id: d.id,
-        title: d.title,
-        type: d.type,
-        nodeCount: d.nodes.length,
-        edgeCount: d.edges.length,
-        updatedAt: d.updatedAt,
-      }));
-      return { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] };
-    }
-  );
+  server.tool('list_diagrams', 'List all saved diagrams in the DrawX workspace', {}, async () => {
+    const diagrams = await fetchDiagrams();
+    const summary = diagrams.map((d) => ({
+      id: d.id,
+      title: d.title,
+      type: d.type,
+      nodeCount: d.nodes.length,
+      edgeCount: d.edges.length,
+      updatedAt: d.updatedAt,
+    }));
+    return { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] };
+  });
 
   server.tool(
     'get_diagram',
@@ -43,7 +38,7 @@ export function registerDiagramTools(server: McpServer): void {
       notes: z.string().default(''),
     },
     async ({ id, title, type, dsl, notes }) => {
-      const { nodes, edges, groups } = parseDsl(dsl);
+      const { nodes, edges, groups } = parseDsl(dsl, type);
       const laidOut = await computeAutoLayout({
         id,
         title,
@@ -69,7 +64,7 @@ export function registerDiagramTools(server: McpServer): void {
     },
     async ({ id, dsl }) => {
       const existing = await fetchDiagram(id);
-      const { nodes, edges, groups } = parseDsl(dsl);
+      const { nodes, edges, groups } = parseDsl(dsl, existing.type);
       const laidOut = await computeAutoLayout({
         ...existing,
         nodes,

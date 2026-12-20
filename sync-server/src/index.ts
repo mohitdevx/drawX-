@@ -2,12 +2,12 @@ import Fastify from 'fastify';
 import { seedDefaultDiagramIfEmpty } from './db.js';
 import { registerDiagramRoutes } from './routes/diagrams.js';
 
-const app = Fastify({ logger: true });
+const app = Fastify({ logger: true, bodyLimit: 8 * 1024 * 1024 });
 
 app.addHook('onSend', async (_req, reply, payload) => {
   reply.header('Access-Control-Allow-Origin', '*');
   reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  reply.header('Access-Control-Allow-Headers', 'Content-Type');
+  reply.header('Access-Control-Allow-Headers', 'Content-Type, X-DrawX-Base');
   return payload;
 });
 

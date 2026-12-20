@@ -1,84 +1,111 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Braces,
+  Circle,
+  CodeXml,
+  Cylinder,
+  Diamond,
+  Frame,
+  ImagePlus,
+  Square,
+  StickyNote,
+  Type,
+  X,
+} from 'lucide-react';
 import { searchIcons, type IconCategory, type IconEntry } from '@drawx/shared-types';
 import { IconGlyph } from '../atoms/IconGlyph';
 import { SearchBar } from '../molecules/SearchBar';
+import type { Tool } from './CanvasToolbar';
 
-interface IconSidebarProps {
-  onAddNode: (icon: IconEntry) => void;
+const inserts = [
+  ['frame', 'Figure', Frame],
+  ['dsl', 'Diagram code', CodeXml],
+  ['box', 'Rectangle', Square],
+  ['oval', 'Ellipse', Circle],
+  ['diamond', 'Diamond', Diamond],
+  ['cylinder', 'Cylinder', Cylinder],
+  ['text', 'Text', Type],
+  ['note', 'Sticky note', StickyNote],
+  ['code', 'Code block', Braces],
+  ['image', 'Image', ImagePlus],
+  ['connect', 'Connector', ArrowUpRight],
+] as const;
+interface Props {
+  choose: (tool: Tool | 'dsl' | 'image') => void;
+  addIcon: (icon: IconEntry) => void;
+  close: () => void;
 }
-
-const CATEGORIES: Array<{ id: 'all' | IconCategory; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'aws', label: 'AWS' },
-  { id: 'gcp', label: 'GCP' },
-  { id: 'azure', label: 'Azure' },
-  { id: 'kubernetes', label: 'K8s' },
-  { id: 'database', label: 'DB' },
-  { id: 'messaging', label: 'Queue' },
-  { id: 'network', label: 'Net' },
-  { id: 'generic', label: 'App' },
-];
-
-export function IconSidebar({ onAddNode }: IconSidebarProps) {
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<'all' | IconCategory>('all');
-
-  const filtered = searchIcons(query, category === 'all' ? undefined : category);
-
+export function IconSidebar({ choose, addIcon, close }: Props) {
+  const [query, search] = useState('');
+  const [category, filter] = useState<IconCategory>();
+  const icons = searchIcons(query, category);
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900/90">
-      <div className="space-y-2 border-b border-slate-800 p-3">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Architecture Icons
-          </span>
-          <span className="text-[10px] text-slate-500">Click or Drag</span>
+    <aside className="menu absolute top-4 left-[72px] z-30 flex max-h-[calc(100%-40px)] w-[min(316px,calc(100%-82px))] flex-col p-3">
+      <div className="mb-3 flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <SearchBar placeholder="Search tools and icons" value={query} onChange={search} />
         </div>
-
-        <SearchBar value={query} onChange={setQuery} placeholder="Search AWS, K8s, Redis..." />
-
-        <div className="flex flex-wrap gap-1">
-          {CATEGORIES.map((cat) => (
+        <button className="control" onClick={close} aria-label="Close insert">
+          <X size={16} />
+        </button>
+      </div>
+      <div className="min-h-0 overflow-auto">
+        <div className="grid grid-cols-2 gap-0.5">
+          {inserts
+            .filter(([, label]) => label.toLowerCase().includes(query.toLowerCase()))
+            .map(([id, label, Icon]) => (
+              <button key={id} className="row px-1.5 text-xs" onClick={() => choose(id)}>
+                <Icon size={16} />
+                {label}
+              </button>
+            ))}
+        </div>
+        <div className="my-2 flex items-center justify-between border-t border-stroke pt-3">
+          <h3 className="text-sm font-semibold">Icons</h3>
+          <select
+            aria-label="Icon category"
+            className="rounded-md bg-soft p-1 text-xs capitalize"
+            value={category ?? ''}
+            onChange={(e) => filter((e.target.value || undefined) as IconCategory | undefined)}
+          >
+            <option value="">All categories</option>
+            {[
+              'aws',
+              'gcp',
+              'azure',
+              'kubernetes',
+              'database',
+              'messaging',
+              'network',
+              'generic',
+            ].map((cat) => (
+              <option key={cat} value={cat}>
+                {cat.length < 4 ? cat.toUpperCase() : cat}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {icons.map((icon) => (
             <button
-              key={cat.id}
-              onClick={() => setCategory(cat.id)}
-              className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                category === cat.id
-                  ? 'bg-sky-500 text-slate-950 font-semibold'
-                  : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
+              key={icon.id}
+              draggable
+              aria-label={icon.name}
+              title={icon.name}
+              className="flex cursor-grab flex-col items-center gap-2 rounded-lg px-1 py-2 text-[11px] hover:bg-soft"
+              onDragStart={(e) => {
+                e.dataTransfer.setData('application/drawx-icon', icon.id);
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
+              onClick={() => addIcon(icon)}
             >
-              {cat.label}
+              <IconGlyph iconId={icon.id} size={26} />
+              <span className="w-full truncate">{icon.name}</span>
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="flex-1 space-y-1 overflow-y-auto p-2">
-        {filtered.map((icon) => (
-          <button
-            key={icon.id}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData('application/drawx-icon', JSON.stringify(icon));
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onClick={() => onAddNode(icon)}
-            className="group flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-slate-300 hover:bg-slate-800/90 cursor-grab active:cursor-grabbing"
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950">
-                <IconGlyph iconId={icon.id} size={15} />
-              </div>
-              <div className="min-w-0">
-                <div className="truncate font-medium text-slate-200">{icon.name}</div>
-                <div className="text-[10px] uppercase text-slate-500">{icon.category}</div>
-              </div>
-            </div>
-            <Plus className="h-3.5 w-3.5 shrink-0 text-sky-400 opacity-0 transition-opacity group-hover:opacity-100" />
-          </button>
-        ))}
+        {!icons.length && <p className="p-2 text-muted">No matching icons</p>}
       </div>
     </aside>
   );

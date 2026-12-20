@@ -1,6 +1,7 @@
 export type DiagramType = 'architecture' | 'flowchart' | 'sequence' | 'erd';
 
-export type NodeShape = 'box' | 'oval' | 'diamond' | 'cylinder' | 'note';
+export type NodeShape =
+  'box' | 'oval' | 'diamond' | 'cylinder' | 'note' | 'text' | 'code' | 'image' | 'draw' | 'line';
 
 export type EdgeStyle = 'solid' | 'dashed';
 
@@ -24,6 +25,9 @@ export interface DiagramEdge {
   label?: string;
   style?: EdgeStyle;
   bidirectional?: boolean;
+  routing?: 'elbow' | 'straight' | 'curve';
+  sourceField?: string;
+  targetField?: string;
 }
 
 export interface DiagramGroup {
@@ -45,5 +49,15 @@ export interface DiagramDocument {
   groups: DiagramGroup[];
   dsl: string;
   notes: string;
+  comments?: CommentThread[];
+  folder?: string;
   updatedAt: string;
+}
+
+export interface CommentThread {
+  id: string;
+  target?: string;
+  position?: { x: number; y: number };
+  resolved?: boolean;
+  messages: { author: string; body: string; time: string }[];
 }

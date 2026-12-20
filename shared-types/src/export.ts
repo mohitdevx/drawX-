@@ -5,21 +5,7 @@ export type ExportFormat = 'json' | 'dsl' | 'mermaid' | 'markdown';
 
 export function exportDiagramBody(doc: DiagramDocument, format: ExportFormat = 'json'): string {
   if (format === 'json') {
-    return JSON.stringify(
-      {
-        id: doc.id,
-        title: doc.title,
-        type: doc.type,
-        nodes: doc.nodes,
-        edges: doc.edges,
-        groups: doc.groups,
-        dsl: doc.dsl,
-        notes: doc.notes,
-        updatedAt: doc.updatedAt,
-      },
-      null,
-      2
-    );
+    return JSON.stringify(doc, null, 2);
   }
 
   if (format === 'dsl') {

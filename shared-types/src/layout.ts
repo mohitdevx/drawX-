@@ -11,14 +11,32 @@ const NODE_HEIGHT = 76;
 
 export async function computeAutoLayout(
   doc: DiagramDocument,
-  direction: 'RIGHT' | 'DOWN' = doc.type === 'flowchart' || doc.type === 'sequence' ? 'DOWN' : 'RIGHT'
+  direction: 'RIGHT' | 'DOWN' = doc.type === 'flowchart' || doc.type === 'sequence'
+    ? 'DOWN'
+    : 'RIGHT'
 ): Promise<DiagramDocument> {
+  if (doc.type === 'sequence') {
+    return {
+      ...doc,
+      groups: [],
+      nodes: doc.nodes.map((node, i) => ({
+        ...node,
+        groupId: undefined,
+        position: { x: i * 310, y: 0 },
+      })),
+    };
+  }
   const groupIds = new Set(doc.groups.map((g) => g.id));
 
   const buildElkNode = (node: DiagramNode): ElkNode => ({
     id: node.id,
-    width: NODE_WIDTH,
-    height: node.fields?.length ? NODE_HEIGHT + node.fields.length * 20 : NODE_HEIGHT,
+    width:
+      Number(node.data?.width) || (node.fields ? 230 : node.shape === 'code' ? 260 : NODE_WIDTH),
+    height:
+      Number(node.data?.height) ||
+      (node.shape === 'diamond' || node.shape === 'note' || node.shape === 'code'
+        ? 150
+        : NODE_HEIGHT + (node.fields?.length ?? 0) * 28),
   });
 
   const groupChildrenMap = new Map<string, ElkNode[]>();
@@ -38,10 +56,13 @@ export async function computeAutoLayout(
 
   for (const group of doc.groups) {
     const children = groupChildrenMap.get(group.id) ?? [];
-    rootChildren.push({
+    const siblings = group.parentId ? groupChildrenMap.get(group.parentId) : undefined;
+    (siblings ?? rootChildren).push({
       id: `group:${group.id}`,
       layoutOptions: {
-        'elk.padding': '[top=44,left=24,bottom=24,right=24]',
+        'elk.padding': '[top=50,left=26,bottom=28,right=26]',
+        'elk.layered.spacing.nodeNodeBetweenLayers': '92',
+        'elk.spacing.nodeNode': '42',
         'elk.algorithm': 'layered',
         'elk.direction': direction,
       },
@@ -55,7 +76,7 @@ export async function computeAutoLayout(
       'elk.algorithm': 'layered',
       'elk.direction': direction,
       'elk.spacing.nodeNode': '48',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '72',
+      'elk.layered.spacing.nodeNodeBetweenLayers': doc.type === 'erd' ? '178' : '108',
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
     },
     children: rootChildren,
@@ -70,7 +91,7 @@ export async function computeAutoLayout(
   const nodePositions = new Map<string, { x: number; y: number }>();
   const groupLayout = new Map<string, { x: number; y: number; width: number; height: number }>();
 
-  for (const child of laidOut.children ?? []) {
+  function visit(child: ElkNode) {
     if (child.id.startsWith('group:')) {
       const gId = child.id.slice('group:'.length);
       groupLayout.set(gId, {
@@ -79,12 +100,7 @@ export async function computeAutoLayout(
         width: Math.max(child.width ?? 340, 280),
         height: Math.max(child.height ?? 200, 160),
       });
-      for (const inner of child.children ?? []) {
-        nodePositions.set(inner.id, {
-          x: inner.x ?? 24,
-          y: inner.y ?? 44,
-        });
-      }
+      for (const inner of child.children ?? []) visit(inner);
     } else {
       nodePositions.set(child.id, {
         x: child.x ?? 80,
@@ -92,6 +108,8 @@ export async function computeAutoLayout(
       });
     }
   }
+
+  for (const child of laidOut.children ?? []) visit(child);
 
   const updatedGroups: DiagramGroup[] = doc.groups.map((g) => {
     const box = groupLayout.get(g.id);

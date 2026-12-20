@@ -1,3 +1,4 @@
+import { serializeDsl, type DiagramDocument } from '@drawx/shared-types';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { fetchDiagram, upsertDiagram } from '../client.js';
@@ -32,7 +33,7 @@ export function registerNodeTools(server: McpServer): void {
         position: { x, y },
       });
 
-      const saved = await upsertDiagram({ ...doc, nodes: filtered });
+      const saved = await syncGraph({ ...doc, nodes: filtered });
       return { content: [{ type: 'text', text: JSON.stringify(saved, null, 2) }] };
     }
   );
@@ -46,7 +47,7 @@ export function registerNodeTools(server: McpServer): void {
     },
     async ({ diagramId, nodeId }) => {
       const doc = await fetchDiagram(diagramId);
-      const saved = await upsertDiagram({
+      const saved = await syncGraph({
         ...doc,
         nodes: doc.nodes.filter((n) => n.id !== nodeId),
         edges: doc.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
@@ -72,7 +73,7 @@ export function registerNodeTools(server: McpServer): void {
       const filtered = doc.edges.filter((e) => e.id !== edgeId);
       filtered.push({ id: edgeId, source, target, label, style, bidirectional });
 
-      const saved = await upsertDiagram({ ...doc, edges: filtered });
+      const saved = await syncGraph({ ...doc, edges: filtered });
       return { content: [{ type: 'text', text: JSON.stringify(saved, null, 2) }] };
     }
   );
@@ -91,9 +92,7 @@ export function registerNodeTools(server: McpServer): void {
     async ({ diagramId, groupId, label, color, icon, nodeIds }) => {
       const doc = await fetchDiagram(diagramId);
       const idSet = new Set(nodeIds);
-      const updatedNodes = doc.nodes.map((n) =>
-        idSet.has(n.id) ? { ...n, groupId } : n
-      );
+      const updatedNodes = doc.nodes.map((n) => (idSet.has(n.id) ? { ...n, groupId } : n));
       const filteredGroups = doc.groups.filter((g) => g.id !== groupId);
       filteredGroups.push({
         id: groupId,
@@ -104,7 +103,7 @@ export function registerNodeTools(server: McpServer): void {
         size: { width: 420, height: 260 },
       });
 
-      const saved = await upsertDiagram({
+      const saved = await syncGraph({
         ...doc,
         groups: filteredGroups,
         nodes: updatedNodes,
@@ -112,4 +111,8 @@ export function registerNodeTools(server: McpServer): void {
       return { content: [{ type: 'text', text: JSON.stringify(saved, null, 2) }] };
     }
   );
+}
+
+function syncGraph(doc: DiagramDocument) {
+  return upsertDiagram({ ...doc, dsl: serializeDsl(doc) });
 }

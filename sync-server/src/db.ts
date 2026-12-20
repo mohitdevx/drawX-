@@ -1,12 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
-import {
-  computeAutoLayout,
-  createDocumentFromTemplate,
-  parseDsl,
-  type DiagramDocument,
-} from '@drawx/shared-types';
+import { storefront, type DiagramDocument } from '@drawx/shared-types';
 
 const dbPath = process.env.DATABASE_PATH ?? './data/drawx.db';
 mkdirSync(dirname(dbPath), { recursive: true });
@@ -28,9 +23,8 @@ interface DiagramRow {
 }
 
 export function getDiagram(id: string): DiagramDocument | undefined {
-  const row = db
-    .prepare('SELECT data FROM diagrams WHERE id = ?')
-    .get(id) as DiagramRow | undefined;
+  const row = db.prepare('SELECT data FROM diagrams WHERE id = ?').get(id) as
+    DiagramRow | undefined;
 
   if (!row) {
     return undefined;
@@ -81,13 +75,5 @@ export async function seedDefaultDiagramIfEmpty(): Promise<void> {
   const existing = listDiagrams();
   if (existing.length > 0) return;
 
-  const base = createDocumentFromTemplate('default', 'cloud-microservices');
-  const parsed = parseDsl(base.dsl);
-  const laidOut = await computeAutoLayout({
-    ...base,
-    nodes: parsed.nodes,
-    edges: parsed.edges,
-    groups: parsed.groups,
-  });
-  saveDiagram(laidOut);
+  saveDiagram(storefront());
 }

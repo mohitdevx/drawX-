@@ -9,6 +9,7 @@ interface ClientMeta {
 }
 
 const clients = new Set<ClientMeta>();
+let connectionId = 0;
 
 function broadcastPresence(diagramId: string): void {
   const roomClients = Array.from(clients).filter(
@@ -49,7 +50,9 @@ const httpServer = createServer((req, res) => {
         for (const client of clients) {
           if (
             client.ws.readyState === WebSocket.OPEN &&
-            (!payload.diagramId || client.diagramId === payload.diagramId || client.diagramId === '*')
+            (!payload.diagramId ||
+              client.diagramId === payload.diagramId ||
+              client.diagramId === '*')
           ) {
             client.ws.send(message);
             delivered++;
@@ -75,6 +78,8 @@ const wss = new WebSocketServer({ server: httpServer });
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
   const diagramId = url.searchParams.get('diagramId') ?? '*';
+  const id = ++connectionId;
+  let lastCursor = 0;
   const meta: ClientMeta = { ws, diagramId };
   clients.add(meta);
 
@@ -83,7 +88,38 @@ wss.on('connection', (ws, req) => {
 
   ws.on('message', (raw) => {
     try {
-      const msg = JSON.parse(raw.toString()) as { type?: string; diagramId?: string };
+      const msg = JSON.parse(raw.toString()) as {
+        type?: string;
+        diagramId?: string;
+        x?: number;
+        y?: number;
+        author?: string;
+      };
+      if (
+        msg.type === 'cursor' &&
+        Number.isFinite(msg.x) &&
+        Number.isFinite(msg.y) &&
+        Date.now() - lastCursor >= 40
+      ) {
+        lastCursor = Date.now();
+        const payload = JSON.stringify({
+          type: 'cursor',
+          id,
+          x: msg.x,
+          y: msg.y,
+          author: typeof msg.author === 'string' ? msg.author.slice(0, 32) : 'Guest',
+        });
+        for (const other of clients) {
+          if (
+            other !== meta &&
+            other.diagramId === meta.diagramId &&
+            other.ws.readyState === WebSocket.OPEN &&
+            other.ws.bufferedAmount < 8192
+          ) {
+            other.ws.send(payload);
+          }
+        }
+      }
       if (msg.type === 'subscribe' && msg.diagramId) {
         const prev = meta.diagramId;
         meta.diagramId = msg.diagramId;

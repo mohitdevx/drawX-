@@ -1,55 +1,9 @@
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
+import { DiagramDocumentSchema } from '@drawx/shared-types/validate';
 import { computeAutoLayout, type DiagramDocument } from '@drawx/shared-types';
 import { deleteDiagram, getDiagram, listDiagrams, saveDiagram } from '../db.js';
 
 const wsHubUrl = process.env.WS_HUB_URL ?? 'http://localhost:3002';
-
-const PositionSchema = z.object({ x: z.number(), y: z.number() });
-
-const DiagramDocumentSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(1),
-  type: z.enum(['architecture', 'flowchart', 'sequence', 'erd']).default('architecture'),
-  nodes: z.array(
-    z.object({
-      id: z.string(),
-      label: z.string(),
-      subtitle: z.string().optional(),
-      icon: z.string().optional(),
-      color: z.string().optional(),
-      shape: z.enum(['box', 'oval', 'diamond', 'cylinder', 'note']).optional(),
-      groupId: z.string().optional(),
-      fields: z.array(z.string()).optional(),
-      position: PositionSchema,
-      data: z.record(z.unknown()).optional(),
-    })
-  ),
-  edges: z.array(
-    z.object({
-      id: z.string(),
-      source: z.string(),
-      target: z.string(),
-      label: z.string().optional(),
-      style: z.enum(['solid', 'dashed']).optional(),
-      bidirectional: z.boolean().optional(),
-    })
-  ),
-  groups: z.array(
-    z.object({
-      id: z.string(),
-      label: z.string(),
-      color: z.string().optional(),
-      icon: z.string().optional(),
-      parentId: z.string().optional(),
-      position: PositionSchema,
-      size: z.object({ width: z.number(), height: z.number() }),
-    })
-  ),
-  dsl: z.string().default(''),
-  notes: z.string().default(''),
-  updatedAt: z.string().default(() => new Date().toISOString()),
-});
 
 async function broadcastEvent(
   type: 'diagram:updated' | 'diagram:deleted',
@@ -83,7 +37,9 @@ export async function registerDiagramRoutes(app: FastifyInstance): Promise<void>
   app.post('/api/diagrams', async (req, reply) => {
     const parsed = DiagramDocumentSchema.safeParse(req.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: 'Invalid diagram payload', details: parsed.error.flatten() });
+      return reply
+        .code(400)
+        .send({ error: 'Invalid diagram payload', details: parsed.error.flatten() });
     }
     const saved = saveDiagram(parsed.data as DiagramDocument);
     await broadcastEvent('diagram:updated', saved.id, saved);
@@ -91,10 +47,20 @@ export async function registerDiagramRoutes(app: FastifyInstance): Promise<void>
   });
 
   app.put<{ Params: { id: string } }>('/api/diagrams/:id', async (req, reply) => {
+    // Browser clients send the revision they edited. Older MCP clients may omit it.
+    const base = req.headers['x-drawx-base'];
+    if (base) {
+      const existing = getDiagram(req.params.id);
+      if ((existing?.updatedAt ?? 'new') !== base) {
+        return reply.code(409).send({ latest: existing ?? null });
+      }
+    }
     const rawBody = typeof req.body === 'object' && req.body !== null ? req.body : {};
     const parsed = DiagramDocumentSchema.safeParse({ ...rawBody, id: req.params.id });
     if (!parsed.success) {
-      return reply.code(400).send({ error: 'Invalid diagram payload', details: parsed.error.flatten() });
+      return reply
+        .code(400)
+        .send({ error: 'Invalid diagram payload', details: parsed.error.flatten() });
     }
     const saved = saveDiagram(parsed.data as DiagramDocument);
     await broadcastEvent('diagram:updated', saved.id, saved);
