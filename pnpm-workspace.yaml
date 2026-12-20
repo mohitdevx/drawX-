@@ -1,5 +1,6 @@
 packages:
   - "shared-types"
+  - "websocket"
   - "mcp-server"
   - "sync-server"
   - "web-ui"
