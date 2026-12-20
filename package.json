@@ -1,0 +1,12 @@
+{
+  "name": "drawx",
+  "version": "0.1.0",
+  "private": true,
+  "description": "System design and diagramming workspace with MCP server and live-synced React web UI",
+  "scripts": {
+    "dev:sync": "pnpm --filter @drawx/sync-server dev",
+    "dev:mcp": "pnpm --filter @drawx/mcp-server dev",
+    "dev:web": "pnpm --filter @drawx/web-ui dev",
+    "build": "pnpm -r build"
+  }
+}

@@ -1,0 +1,5 @@
+packages:
+  - "shared-types"
+  - "mcp-server"
+  - "sync-server"
+  - "web-ui"
